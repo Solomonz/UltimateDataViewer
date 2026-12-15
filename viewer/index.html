@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ultimate Data Viewer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="css/viewer.css">
+</head>
+<body>
+<aside>
+  <header>
+    <h1>Ultimate Data Viewer</h1>
+    <label>Fighter <select id="fighter"></select></label>
+    <div class="row">
+      <label>Costume <select id="costume"></select></label>
+      <label>Model <select id="kind"></select></label>
+    </div>
+    <input type="search" id="filter" placeholder="Filter: jab, special, c05, wait…" autocomplete="off">
+  </header>
+  <nav id="list"></nav>
+</aside>
+<main>
+  <div class="head">
+    <h2 id="title">No fighter converted yet</h2>
+    <code id="file"></code>
+  </div>
+  <div class="facts" id="facts">Run <code>python -m udv convert &lt;fighter&gt;</code>, then reload.</div>
+  <div id="stage" class="lcd">
+    <canvas id="gl"></canvas>
+    <canvas id="overlay"></canvas>
+    <div id="message" hidden></div>
+  </div>
+  <div class="controls">
+    <button class="primary" id="play">Pause</button>
+    <button id="prev" title="Previous frame (←)">◀ frame</button>
+    <button id="next" title="Next frame (→)">frame ▶</button>
+    <button id="prevS" title="Previous change (↑)">◀ change</button>
+    <button id="nextS" title="Next change (↓)">change ▶</button>
+    <label>Speed <select id="speed"><option value="1">1×</option><option value="0.5">½×</option>
+      <option value="0.25">¼×</option><option value="0.1">1⁄10×</option><option value="2">2×</option></select></label>
+    <span class="readout" id="readout"></span>
+  </div>
+  <div class="controls">
+    <span class="group">View <button id="viewSide">Side</button><button id="viewFront">Front</button>
+      <button id="viewFit">Fit</button></span>
+    <label><input type="checkbox" id="root"> Root motion</label>
+    <label><input type="checkbox" id="props" checked> Props</label>
+    <label><input type="checkbox" id="lit" checked> Lighting</label>
+    <label><input type="checkbox" id="bones"> Skeleton</label>
+    <label>Background <select id="bg"><option value="lcd">LCD</option><option value="dark">Dark</option>
+      <option value="white">White</option><option value="check">Checker</option></select></label>
+  </div>
+  <div id="timeline"><div id="cursor"></div></div>
+  <div class="cols">
+    <section>
+      <h3>Sprite flow</h3>
+      <pre id="flow"></pre>
+    </section>
+    <section>
+      <h3>Export</h3>
+      <div class="export">
+        <label>Pixels per unit <select id="scale"><option>8</option><option>12</option><option>16</option>
+          <option selected>24</option><option>32</option><option>48</option><option>64</option></select></label>
+        <button id="exportZip">Export sprites (zip)</button>
+        <button id="savePng">Save this frame (PNG)</button>
+        <div id="exportStatus" class="note"></div>
+        <p class="note">Sprites use the current view and the options above. A stepped animation gives one picture per
+          held pose; a smooth one gives every frame. The zip holds the PNGs, an animated PNG with the game's timing,
+          timeline.json and the flow.</p>
+      </div>
+      <h3>Meshes</h3>
+      <div id="meshes"></div>
+    </section>
+  </div>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

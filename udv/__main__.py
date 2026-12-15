@@ -62,6 +62,11 @@ def cmd_convert(cfg, args):
         convert_fighter(cfg, name, args.costume, articles=not args.no_props, jobs=args.jobs)
 
 
+def cmd_serve(cfg, args):
+    from .serve import serve
+    serve(cfg, args.port or cfg["port"], cfg["host"])
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="udv", description="Read Super Smash Bros. Ultimate's data.arc and show its "
                                  "fighters in a browser.")
@@ -77,11 +82,13 @@ def main(argv=None):
     p.add_argument("--costume", action="append", help="only these costume slots (repeat; default all)")
     p.add_argument("--no-props", action="store_true", help="only the fighter's body, not its separate props")
     p.add_argument("-j", "--jobs", type=int, help="worker processes (default: up to 16)")
+    p = sub.add_parser("serve", help="serve the viewer and the converted fighters on this computer")
+    p.add_argument("--port", type=int, help="port (default: the settings', else 8000)")
     args = ap.parse_args(argv)
     try:
         cfg = config.load()
-        {"info": cmd_info, "fighters": cmd_fighters, "extract": cmd_extract,
-         "convert": cmd_convert}[args.command](cfg, args)
+        {"info": cmd_info, "fighters": cmd_fighters, "extract": cmd_extract, "convert": cmd_convert,
+         "serve": cmd_serve}[args.command](cfg, args)
     except (config.ConfigError, SourceError, ArcError) as e:
         sys.exit("udv: %s" % e)
 
