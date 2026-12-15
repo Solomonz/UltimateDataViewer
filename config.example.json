@@ -1,0 +1,10 @@
+{
+  "game": {
+    "data_arc": "/path/to/data.arc"
+  },
+  "output": "output",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8000
+  }
+}
