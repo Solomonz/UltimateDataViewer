@@ -62,6 +62,18 @@ def cmd_convert(cfg, args):
         convert_fighter(cfg, name, args.costume, articles=not args.no_props, jobs=args.jobs)
 
 
+def cmd_flow(cfg, args):
+    from .flow import write_flow
+    for name in args.fighter:
+        write_flow(cfg, name, args.model)
+
+
+def cmd_flat(cfg, args):
+    from .flat import flat_fighter
+    for name in args.fighter:
+        flat_fighter(cfg, name, args.costume, args.scale, args.only, args.jobs)
+
+
 def cmd_serve(cfg, args):
     from .serve import serve
     serve(cfg, args.port or cfg["port"], cfg["host"])
@@ -82,13 +94,23 @@ def main(argv=None):
     p.add_argument("--costume", action="append", help="only these costume slots (repeat; default all)")
     p.add_argument("--no-props", action="store_true", help="only the fighter's body, not its separate props")
     p.add_argument("-j", "--jobs", type=int, help="worker processes (default: up to 16)")
+    p = sub.add_parser("flow", help="write FLOW.md: every animation of a converted fighter as pseudocode")
+    p.add_argument("fighter", nargs="+")
+    p.add_argument("--model", default="body", help="body (default) or a prop's name")
+    p = sub.add_parser("flat", help="draw flat sprites of a converted fighter (made for Mr. Game & Watch; "
+                                    "needs Pillow)")
+    p.add_argument("fighter", nargs="+")
+    p.add_argument("--costume", action="append", help="costume slot (repeat; default: the first)")
+    p.add_argument("--scale", type=int, default=24, help="pixels per model unit (default 24)")
+    p.add_argument("--only", nargs="+", help="only these animations")
+    p.add_argument("-j", "--jobs", type=int)
     p = sub.add_parser("serve", help="serve the viewer and the converted fighters on this computer")
     p.add_argument("--port", type=int, help="port (default: the settings', else 8000)")
     args = ap.parse_args(argv)
     try:
         cfg = config.load()
         {"info": cmd_info, "fighters": cmd_fighters, "extract": cmd_extract, "convert": cmd_convert,
-         "serve": cmd_serve}[args.command](cfg, args)
+         "flow": cmd_flow, "flat": cmd_flat, "serve": cmd_serve}[args.command](cfg, args)
     except (config.ConfigError, SourceError, ArcError) as e:
         sys.exit("udv: %s" % e)
 
