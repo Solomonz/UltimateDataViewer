@@ -151,8 +151,12 @@ def read_materials(data):
 
 
 # ------------------------------------------------------------------ mesh
-# attribute data types (mesh version 1.10): bytes and struct format
-ATTRIBUTE_TYPES = {0: (12, "3f"), 2: (4, "4B"), 4: (16, "4f"), 5: (8, "4e"), 7: (8, "2f"), 8: (4, "2e")}
+# attribute data types: bytes and struct format (mesh version 1.10's codes, then version 1.8's)
+ATTRIBUTE_TYPES = {0: (12, "3f"), 2: (4, "4B"), 4: (16, "4f"), 5: (8, "4e"), 7: (8, "2f"), 8: (4, "2e"),
+                   820: (12, "3f"), 1024: (4, "4B"), 1077: (8, "4e"), 1079: (8, "2f"), 1080: (4, "2e")}
+# version 1.8 attributes carry no names: a usage and an index stand for the names later versions give
+USAGE_NAMES = {0: ("Position0",), 1: ("Normal0",), 3: ("Tangent0",), 4: ("map1", "uvSet", "uvSet1", "uvSet2"),
+               8: ("colorSet1", "colorSet2", "colorSet3", "colorSet4", "colorSet5", "colorSet6", "colorSet7")}
 
 
 class MeshObject:
@@ -162,12 +166,13 @@ class MeshObject:
 
 
 def read_mesh(data):
-    """{"objects": [MeshObject], "vertex_buffers": [bytes], "index_buffer": bytes}. A MeshObject's attributes:
-    [(name, usage, data type, buffer index, offset in the vertex)]; its rigging: [(bone name, influences bytes:
-    (u16 vertex, f32 weight) pairs)]."""
+    """{"objects": [MeshObject], "vertex_buffers": [bytes], "index_buffer": bytes, "influence": struct format}. A
+    MeshObject's attributes: [(name, usage, data type, buffer index, offset in the vertex)]; its rigging: [(bone
+    name, influences bytes: (vertex, weight) pairs, as "influence" says: u32 and f32 in version 1.8, u16 and f32
+    after)]. Versions 1.8 to 1.10 differ only in how attributes and influences are stored."""
     version = _expect(data, b"HSEM", "a mesh")
-    if version != (1, 10):
-        raise FormatError("mesh version %d.%d is not read (1.10 is)" % version)
+    if version not in ((1, 8), (1, 9), (1, 10)):
+        raise FormatError("mesh version %d.%d is not read (1.8 to 1.10 are)" % version)
     b = Buf(data)
     at = 0x18
     objects = []
@@ -187,10 +192,17 @@ def read_mesh(data):
         o.depth_test = not ((depth >> 8) & 0xFF)
         o.bounds = struct.unpack_from("<4f", data, p + 92)               # bounding sphere: centre, radius
         o.attributes = []
-        for a in b.array(p + 192, 48):
-            usage, dtype, buffer_index, offset = struct.unpack_from("<4I", data, a)
-            names = [b.string(n) for n in b.array(a + 32, 8)]
-            o.attributes.append((names[0] if names else b.string(a + 24), usage, dtype, buffer_index, offset))
+        if version == (1, 8):
+            for a in b.array(p + 192, 20):
+                usage, dtype, buffer_index, offset, index = struct.unpack_from("<5I", data, a)
+                names = USAGE_NAMES.get(usage, ())
+                name = names[index] if index < len(names) else "usage%d_%d" % (usage, index)
+                o.attributes.append((name, usage, dtype, buffer_index, offset))
+        else:
+            for a in b.array(p + 192, 48):
+                usage, dtype, buffer_index, offset = struct.unpack_from("<4I", data, a)
+                names = [b.string(n) for n in b.array(a + 32, 8)]
+                o.attributes.append((names[0] if names else b.string(a + 24), usage, dtype, buffer_index, offset))
         o.rigging = []
         objects.append(o)
     rigging = {}
@@ -199,7 +211,7 @@ def read_mesh(data):
     for o in objects:
         o.rigging = rigging.get((o.name, o.subindex), [])
     return {"objects": objects, "vertex_buffers": [b.blob(p) for p in b.array(at + 152, 16)],
-            "index_buffer": b.blob(at + 168)}
+            "index_buffer": b.blob(at + 168), "influence": "<If" if version == (1, 8) else "<Hf"}
 
 
 def attribute_values(mesh, o, name):

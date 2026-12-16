@@ -185,18 +185,21 @@ def build_model(folder, store):
         bound = None
         if o.rigging:
             influences = [[] for _ in range(n)]
+            size = struct.calcsize(mesh["influence"])
+            named = [bone_index[b] for b, _ in o.rigging if b in bone_index]
             for bone, data in o.rigging:
                 bi = bone_index.get(bone)
                 if bi is None:
                     continue
-                for vi, w in struct.iter_unpack("<Hf", data):
+                # (only whole pairs: some effect meshes name a bone but carry no weights)
+                for vi, w in struct.iter_unpack(mesh["influence"], data[:len(data) - len(data) % size]):
                     if vi < n and w > 0:
                         influences[vi].append((w, bi))
             for v in range(n):
                 best = sorted(influences[v], reverse=True)[:4]
                 total = sum(w for w, _ in best)
-                if not best:
-                    joints[4 * v], weights[4 * v] = static_slot, 1.0
+                if not best:                  # no weight: follow the bone the mesh names, if any
+                    joints[4 * v], weights[4 * v] = (named[0] if named else static_slot), 1.0
                 for k, (w, bi) in enumerate(best):
                     joints[4 * v + k], weights[4 * v + k] = bi, w / total
             for p in pos:

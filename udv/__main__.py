@@ -58,8 +58,17 @@ def cmd_convert(cfg, args):
         names = [n for n, _ in available_fighters(open_arc(cfg))]
     if not names:
         sys.exit("udv: name one or more fighters (see `udv fighters`), or use --all")
+    failed = []
     for name in names:
-        convert_fighter(cfg, name, args.costume, articles=not args.no_props, jobs=args.jobs)
+        try:
+            convert_fighter(cfg, name, args.costume, articles=not args.no_props, jobs=args.jobs)
+        except Exception as e:                              # one fighter's problem does not stop the others
+            failed.append(name)
+            print("%s: FAILED: %s: %s" % (name, type(e).__name__, e))
+            if not args.all:
+                raise
+    if failed:
+        sys.exit("udv: %d fighter(s) failed: %s" % (len(failed), ", ".join(failed)))
 
 
 def cmd_flow(cfg, args):
