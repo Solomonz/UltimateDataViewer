@@ -15,6 +15,7 @@ const state = {
   frame: 0, playing: true, speed: 1, rootMotion: false, showProps: true, lit: true, bones: false,
   segments: [], stepped: false, distinct: 0,
   yaw: 0, pitch: 0, zoom: 10, target: [0, 8, 0], overrides: new Map(), token: 0,
+  choice: new Map(),        // group of interchangeable meshes -> the member shown ('' = all)
 };
 const models = new Map();
 let renderer;
@@ -46,21 +47,45 @@ function gpuModel(path) {
   return models.get(url);
 }
 
-async function loadAnimation(file) {
-  return new Animation(await loadContainer(`${DATA}${state.fighter.name}/${file}`));
+// an animation's file for the current costume (some costumes have animations of their own)
+function animationFile(meta) {
+  return (meta.files && meta.files[state.costume]) || meta.file;
+}
+
+async function loadAnimation(meta) {
+  return new Animation(await loadContainer(`${DATA}${state.fighter.name}/${animationFile(meta)}`));
 }
 
 // ------------------------------------------------------------------ posing and drawing
 // whether a mesh shows when the animation has no track for it (the fighter's defaults, else shown)
 function defaultVisible(kind, short) {
-  const d = (state.fighter.visibility || {})[kind] || {};
+  const own = ((state.fighter.costume_visibility || {})[state.costume] || {})[kind];
+  const d = own || (state.fighter.visibility || {})[kind] || {};
   return short in d ? d[short] : true;
+}
+
+// interchangeable meshes the game picks one of in code (Mr. Game & Watch's Judge numbers): the groups the current
+// animation shows several members of at once
+function activeChoices() {
+  if (!state.meta || !state.meta.choices) return [];
+  const groups = ((state.fighter.choices || {})[state.kind]) || [];
+  return groups.filter(g => state.meta.choices.includes(g.name));
+}
+
+function choiceFilter() {
+  const hidden = new Set();
+  for (const g of activeChoices()) {
+    const chosen = state.choice.has(g.name) ? state.choice.get(g.name) : g.members[0];
+    if (chosen) for (const m of g.members) if (m !== chosen) hidden.add(m);
+  }
+  return hidden;
 }
 
 function items(frame) {
   const out = [];
   const list = [{ model: state.main, anim: state.anim, main: true, kind: state.kind }];
   if (state.showProps) list.push(...state.props);
+  const hidden = choiceFilter();
   for (const it of list) {
     if (!it.model) continue;
     const world = it.model.skeleton.world(it.anim, frame, { rootMotion: state.rootMotion });
@@ -70,7 +95,8 @@ function items(frame) {
     out.push({
       model: it.model, world, rows,
       visible: s => (it.main && state.overrides.has(s)) ? state.overrides.get(s)
-                                                       : (vis.has(s) ? vis.get(s) : defaultVisible(it.kind, s)),
+                  : (it.main && hidden.has(s)) ? false
+                  : (vis.has(s) ? vis.get(s) : defaultVisible(it.kind, s)),
       material: (label, param) => mat.get(`${label}\u0000${param}`),
     });
   }
@@ -292,9 +318,27 @@ function renderMeshes() {
   }
 }
 
+function renderChoices() {
+  const box = $('choices');
+  box.textContent = '';
+  for (const g of activeChoices()) {
+    const label = document.createElement('label');
+    label.textContent = g.name.replace('#', 'N') + ' ';
+    const sel = document.createElement('select');
+    for (const m of g.members) sel.add(new Option(m, m));
+    sel.add(new Option('all at once', ''));
+    sel.value = state.choice.has(g.name) ? state.choice.get(g.name) : g.members[0];
+    sel.onchange = () => { state.choice.set(g.name, sel.value); computeSegments(); renderFlow(); draw(); };
+    label.append(sel);
+    box.append(label);
+  }
+  box.hidden = !box.childElementCount;
+}
+
 // ------------------------------------------------------------------ selection
-function animations() {
-  return (state.fighter.animations[state.kind] || []);
+// the current model's animations in the current costume
+function animations(kind = state.kind) {
+  return (state.fighter.animations[kind] || []).filter(a => !a.costumes || a.costumes.includes(state.costume));
 }
 
 function renderList() {
@@ -329,6 +373,17 @@ function writeHash() {
   history.replaceState(null, '', `#${f.name}/${state.costume}/${state.kind}/${state.meta ? state.meta.name : ''}`);
 }
 
+// the model menu: the body and the props, with how many animations each has in this costume
+function renderKinds() {
+  const ks = $('kind');
+  ks.textContent = '';
+  for (const k of Object.keys(state.fighter.models)) {
+    const n = animations(k).length;
+    ks.add(new Option(`${k}${n ? ` (${n})` : ''}`, k));
+  }
+  ks.value = state.kind;
+}
+
 async function selectFighter(name, costume, kind, anim) {
   const token = ++state.token;
   message('Loading…');
@@ -341,14 +396,8 @@ async function selectFighter(name, costume, kind, anim) {
   cs.textContent = '';
   for (const c of fighter.costumes) cs.add(new Option(c, c));
   cs.value = state.costume;
-  const ks = $('kind');
-  ks.textContent = '';
-  for (const k of Object.keys(fighter.models)) {
-    const n = (fighter.animations[k] || []).length;
-    ks.add(new Option(`${k}${n ? ` (${n})` : ''}`, k));
-  }
   state.kind = fighter.models[kind] ? kind : 'body';
-  ks.value = state.kind;
+  renderKinds();
   state.overrides.clear();
   await selectModel(anim);
 }
@@ -374,16 +423,16 @@ async function selectAnimation(name, refit = true) {
   const token = ++state.token;
   const meta = animations().find(a => a.name === name);
   if (!meta) return;
-  const anim = await loadAnimation(meta.file);
+  const anim = await loadAnimation(meta);
   // props that play an animation of the same name with this one
   const props = [];
   if (state.kind === 'body') {
     for (const kind of meta.props || []) {
-      const list = state.fighter.animations[kind] || [];
+      const list = animations(kind);
       const other = list.find(a => a.name === meta.name) || list.find(a => a.name === meta.name.slice(0, -1));
       const path = modelPath(kind);
       if (!other || !path) continue;
-      props.push({ model: await gpuModel(path), anim: await loadAnimation(other.file), kind });
+      props.push({ model: await gpuModel(path), anim: await loadAnimation(other), kind });
     }
   }
   if (token !== state.token) return;
@@ -391,16 +440,25 @@ async function selectAnimation(name, refit = true) {
   state.anim = anim;
   state.props = props;
   state.frame = 0;
+  // the game shows some animations from the front (results screens): start there; orbit from it as you like
+  const wantFront = meta.camera === 'front';
+  if (wantFront !== state.front) {
+    state.front = wantFront;
+    state.yaw = wantFront ? -Math.PI / 2 : 0;
+    state.pitch = 0;
+  }
   computeSegments();
+  renderChoices();
   document.querySelectorAll('#list button').forEach(b => b.setAttribute('aria-current', b.dataset.name === name));
   $('title').textContent = meta.title;
-  $('file').textContent = `${meta.file}`;
+  $('file').textContent = animationFile(meta);
   const facts = [`${anim.frames} frames (${(anim.frames / FPS).toFixed(2)} s)`,
                  state.stepped ? `stepped, ${state.distinct} distinct picture${state.distinct === 1 ? '' : 's'}` : 'smooth'];
   if (meta.loop) facts.push('loops');
   if (meta.cancel_frame) facts.push(`can be cut short from frame ${meta.cancel_frame}`);
   if (meta.move) facts.push('moves the fighter');
   if (props.length) facts.push(`with ${props.map(p => p.kind).join(', ')}`);
+  if (meta.camera === 'front') facts.push('shown from the front in the game');
   $('facts').textContent = `${state.fighter.display} · ${facts.join(' · ')}`;
   renderFlow();
   renderTimeline();
@@ -488,7 +546,7 @@ function savePng() {
 // ------------------------------------------------------------------ input
 function bind() {
   $('fighter').onchange = e => selectFighter(e.target.value, state.costume, 'body', state.meta?.name);
-  $('costume').onchange = e => { state.costume = e.target.value; selectModel(state.meta?.name); };
+  $('costume').onchange = e => { state.costume = e.target.value; renderKinds(); selectModel(state.meta?.name); };
   $('kind').onchange = e => { state.kind = e.target.value; state.overrides.clear(); selectModel(); };
   $('filter').oninput = renderList;
   $('play').onclick = () => setPlaying(!state.playing);
@@ -586,5 +644,7 @@ async function route() {
   }
   await selectFighter(known.name, costume, kind || 'body', anim);
 }
+
+window.udv = { state, selectFighter, selectModel, selectAnimation, animations, draw, items, animationBounds };
 
 start();
