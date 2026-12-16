@@ -8,17 +8,22 @@ export async function fetchJSON(url) {
   return r.json();
 }
 
-export function loadContainer(url) {
+async function fetchContainer(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: ${r.status} ${r.statusText}`);
+  const buf = await r.arrayBuffer();
+  const n = new DataView(buf).getUint32(4, true);
+  const magic = String.fromCharCode(...new Uint8Array(buf, 0, 4));
+  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)));
+  return { magic, header, buf, base: 8 + n, url };
+}
+
+// models and textures are kept once loaded (they are shared and reused); animations are not (there are tens of
+// thousands, and one is cheap to fetch again)
+export function loadContainer(url, { keep = true } = {}) {
+  if (!keep) return fetchContainer(url);
   if (!cache.has(url)) {
-    cache.set(url, (async () => {
-      const r = await fetch(url);
-      if (!r.ok) throw new Error(`${url}: ${r.status} ${r.statusText}`);
-      const buf = await r.arrayBuffer();
-      const n = new DataView(buf).getUint32(4, true);
-      const magic = String.fromCharCode(...new Uint8Array(buf, 0, 4));
-      const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)));
-      return { magic, header, buf, base: 8 + n, url };
-    })());
+    cache.set(url, fetchContainer(url));
     cache.get(url).catch(() => cache.delete(url));
   }
   return cache.get(url);

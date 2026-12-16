@@ -53,7 +53,7 @@ function animationFile(meta) {
 }
 
 async function loadAnimation(meta) {
-  return new Animation(await loadContainer(`${DATA}${state.fighter.name}/${animationFile(meta)}`));
+  return new Animation(await loadContainer(`${DATA}${state.fighter.name}/${animationFile(meta)}`, { keep: false }));
 }
 
 // ------------------------------------------------------------------ posing and drawing
