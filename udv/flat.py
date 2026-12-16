@@ -6,8 +6,14 @@ Works from converted data (`udv convert` first) and needs Pillow (pip install pi
 
     output/<fighter>/flat/<costume>/animations/<name>/NN.png   each distinct picture, on one canvas per animation
                                     animations/<name>/<name>.apng and .gif, timeline.json
+                                    props/<prop>/<name>/...    a prop's animations that no body animation plays
                                     meshes/<model>/<mesh>.png  every mesh alone, in the rest pose
                                     meshes.png                 all of them on one labelled sheet
+
+The rules the viewer follows apply here too: each costume's own animations and default visibility; the front view
+for what the game shows from the front (results screens); for meshes the game picks one of in code (Mr. Game &
+Watch's Judge numbers), the first is drawn, and NN_<mesh>.png has each; a canvas is kept under 4096 pixels by
+drawing it smaller (timeline.json gives the scale used).
 """
 import json
 import os
@@ -17,6 +23,7 @@ from . import texture
 from .converted import Anim, Container, Model, combined_segments, load_fighter, skinned_positions
 
 PASSES = {"opaque": 0, "far": 1, "sort": 2, "near": 3}
+MAX_SIDE = 4096
 
 
 def _pillow():
@@ -33,6 +40,8 @@ def material_colors(out, model):
     for label, m in model.materials.items():
         tid = m["textures"].get("Texture5") or m["textures"].get("Texture0")
         if not tid:
+            if not m.get("shader"):                     # a mesh the files give no material: plain grey
+                colors[label] = (140, 140, 140)
             continue
         c = Container(os.path.join(out, "textures", tid + ".udvt"))
         info, ref = c.header, c.header["data"]
@@ -52,15 +61,17 @@ def _pass(model, o):
     return PASSES.get(shader.rsplit("_", 1)[-1], 0)
 
 
-def parts(items, frame):
-    """[(sort key, colour, [(x, y) per vertex], indices)] of what shows at a frame, in drawing order; x is the
-    game's forward axis (z), y is up."""
+def parts(items, frame, view="side", hidden=()):
+    """[(sort key, colour, [(x, y) per vertex], indices)] of what shows at a frame, in drawing order. Side view
+    (the game's): x is the fighter's forward axis (z); front view: x is his left (x). y is up. `hidden`: meshes of
+    the first item not to draw."""
     out = []
+    across = 2 if view == "side" else 0
     for n, (model, anim, defaults, colors) in enumerate(items):
         rows = model.skin(anim, frame)
         vis = anim.visible_at(frame) if anim else {}
         for k, o in enumerate(model.objects):
-            if not vis.get(o["short"], defaults.get(o["short"], True)):
+            if not vis.get(o["short"], defaults.get(o["short"], True)) or (n == 0 and o["short"] in hidden):
                 continue
             blend = model.materials[o["material"]].get("blend") or {}
             if blend.get("src") == 0 and blend.get("dst") == 1:
@@ -68,7 +79,7 @@ def parts(items, frame):
             color = colors.get(o["material"])
             if color is None:
                 continue
-            pts = [(p[2], p[1]) for p in skinned_positions(model, o, rows)]
+            pts = [(p[across], p[1]) for p in skinned_positions(model, o, rows)]
             out.append(((o["subindex"], _pass(model, o), o["sort_bias"], n, k), color, pts, model.arrays(o)[3]))
     out.sort(key=lambda p: p[0])
     return out
@@ -111,46 +122,62 @@ class Job:
     items = None
 
 
-def _init(out, model_paths, defaults, prop_anims):
-    Job.out, Job.defaults, Job.prop_anims = out, defaults, prop_anims
+def _init(out, model_paths, defaults, prop_anims, choices):
+    Job.out, Job.defaults, Job.prop_anims, Job.choices = out, defaults, prop_anims, choices
     Job.models = {k: Model(os.path.join(out, p)) for k, p in model_paths.items()}
     Job.colors = {k: material_colors(out, m) for k, m in Job.models.items()}
 
 
 def _animation(task):
-    meta, scale, dest = task
-    anim = Anim(os.path.join(Job.out, meta["file"]))
-    items = [(Job.models["body"], anim, Job.defaults.get("body", {}), Job.colors["body"])]
+    meta, kind, file, scale, dest = task
+    anim = Anim(os.path.join(Job.out, file))
+    items = [(Job.models[kind], anim, Job.defaults.get(kind, {}), Job.colors[kind])]
     anims = [anim]
-    for kind in meta.get("props", []):
-        file = Job.prop_anims.get((kind, meta["name"])) or Job.prop_anims.get((kind, meta["name"][:-1]))
-        if file and kind in Job.models:
-            a = Anim(os.path.join(Job.out, file))
-            items.append((Job.models[kind], a, Job.defaults.get(kind, {}), Job.colors[kind]))
+    for prop in meta.get("props", []) if kind == "body" else []:
+        pfile = Job.prop_anims.get((prop, meta["name"])) or Job.prop_anims.get((prop, meta["name"][:-1]))
+        if pfile and prop in Job.models:
+            a = Anim(os.path.join(Job.out, pfile))
+            items.append((Job.models[prop], a, Job.defaults.get(prop, {}), Job.colors[prop]))
             anims.append(a)
+    view = meta.get("camera") or "side"
+    groups = [g for g in Job.choices.get(kind, []) if g["name"] in meta.get("choices", [])]
+    hidden = {m for g in groups for m in g["members"][1:]}          # the first of each group is drawn
     stepped = all(a.stepped for a in anims)
     segs = combined_segments(anims) if stepped else [[f, 1, f] for f in range(anim.frames)]
     firsts = {}
     for start, _, sid in segs:
         firsts.setdefault(sid, start)
-    pictures = {sid: parts(items, f) for sid, f in firsts.items()}
+    pictures = {sid: parts(items, f, view, hidden) for sid, f in firsts.items()}
+    every = [m for g in groups for m in g["members"]]
     boxes = [b for b in (bounds(p) for p in pictures.values()) if b]
+    for sid, f in firsts.items():                       # (the canvas fits every variant)
+        if every:
+            b = bounds(parts(items, f, view, ()))
+            if b:
+                boxes.append(b)
     if not boxes:
         return meta["name"], 0
+    box = (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
+    scale = min(scale, (MAX_SIDE - 8) / max(box[2] - box[0], box[3] - box[1], 1e-6))
     pad = 3 / scale
-    box = (min(b[0] for b in boxes) - pad, min(b[1] for b in boxes) - pad,
-           max(b[2] for b in boxes) + pad, max(b[3] for b in boxes) + pad)
+    box = (box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad)
     os.makedirs(dest, exist_ok=True)
     order = list(firsts)
     images = {}
     for i, sid in enumerate(order):
         images[sid] = draw(pictures[sid], box, scale)
         images[sid].save(os.path.join(dest, "%02d.png" % i), optimize=True)
+        for g in groups:
+            for member in g["members"]:
+                others = {m for m in every if m != member}
+                draw(parts(items, firsts[sid], view, others), box, scale).save(
+                    os.path.join(dest, "%02d_%s.png" % (i, member)), optimize=True)
     runs = [{"sprite": order.index(sid), "start": start, "frames": n} for start, n, sid in segs]
     seq = [images[order[r["sprite"]]] for r in runs]
     seq[0].save(os.path.join(dest, meta["name"] + ".apng"), format="PNG", save_all=True, append_images=seq[1:],
                 duration=[r["frames"] * 1000 / 60 for r in runs], loop=0, disposal=1, blend=0)
-    matte = max(Job.colors["body"].values(), key=sum) if Job.colors["body"] else (128, 128, 128)
+    colors = Job.colors[kind]
+    matte = max(colors.values(), key=sum) if colors else (128, 128, 128)
     gifs = {sid: _gif_frame(images[sid], matte) for sid in order}
     t, durations = 0.0, []
     for r in runs:                         # GIF counts in 1/100 s: carry the rounding along, 20 ms at least
@@ -159,9 +186,13 @@ def _animation(task):
     gseq = [gifs[order[r["sprite"]]] for r in runs]
     gseq[0].save(os.path.join(dest, meta["name"] + ".gif"), save_all=True, append_images=gseq[1:],
                  duration=durations, loop=0, transparency=255, disposal=2, optimize=False)
-    timeline = {"animation": meta["name"], "fps": 60, "frames": anim.frames, "pixels_per_unit": scale,
-                "size": list(images[order[0]].size), "origin": [round(-box[0] * scale, 2), round(box[3] * scale, 2)],
+    timeline = {"animation": meta["name"], "fps": 60, "frames": anim.frames, "view": view,
+                "pixels_per_unit": round(scale, 4), "size": list(images[order[0]].size),
+                "origin": [round(-box[0] * scale, 2), round(box[3] * scale, 2)],
                 "sprites": ["%02d.png" % i for i in range(len(order))], "timeline": runs}
+    if groups:
+        timeline["variants"] = {g["name"]: ["%02d_%s.png" % (i, m) for i in range(len(order)) for m in g["members"]]
+                                for g in groups}
     with open(os.path.join(dest, "timeline.json"), "w", encoding="utf-8") as f:
         json.dump(timeline, f, indent=1)
     return meta["name"], len(order)
@@ -202,17 +233,36 @@ def flat_fighter(cfg, fighter, costume_list=None, scale=24, only=None, jobs=None
     _pillow()
     doc = load_fighter(cfg["output"], fighter)
     out = os.path.join(cfg["output"], fighter)
-    prop_anims = {(k, a["name"]): a["file"] for k, v in doc["animations"].items() if k != "body" for a in v}
-    for costume in costume_list or doc["costumes"][:1]:
-        paths = {k: per.get(costume) or per[doc["costumes"][0]] for k, per in doc["models"].items()}
+    first = doc["costumes"][0]
+    for costume in costume_list or [first]:
+        if costume not in doc["costumes"]:
+            print("%s: no costume %s (it has %s)" % (fighter, costume, ", ".join(doc["costumes"])))
+            continue
+
+        def here(metas):
+            """The animations this costume has, each with this costume's file."""
+            return [(m, m.get("files", {}).get(costume, m["file"])) for m in metas
+                    if (not m.get("costumes") or costume in m["costumes"]) and (not only or m["name"] in only)]
+        paths = {k: per.get(costume) or per[first] for k, per in doc["models"].items()}
+        defaults = dict(doc.get("visibility", {}))
+        defaults.update(doc.get("costume_visibility", {}).get(costume, {}))
         dest = os.path.join(out, "flat", costume)
         models = {k: Model(os.path.join(out, p)) for k, p in paths.items()}
         colors = {k: material_colors(out, m) for k, m in models.items()}
-        n_meshes = _meshes(out, models, doc.get("visibility", {}), colors, max(scale, 40), dest)
-        metas = [m for m in doc["animations"].get("body", []) if not only or m["name"] in only]
-        tasks = [(m, scale, os.path.join(dest, "animations", m["name"])) for m in metas]
+        n_meshes = _meshes(out, models, defaults, colors, max(scale, 40), dest)
+        prop_anims = {(k, m["name"]): f for k, v in doc["animations"].items() if k != "body" for m, f in here(v)}
+        tasks = [(m, "body", f, scale, os.path.join(dest, "animations", m["name"]))
+                 for m, f in here(doc["animations"].get("body", []))]
+        # a prop's animations that no body animation plays with it: drawn alone
+        played = {(k, n) for m in doc["animations"].get("body", []) for k in m.get("props", [])
+                  for n in (m["name"], m["name"][:-1])}
+        for kind, metas in doc["animations"].items():
+            if kind == "body" or kind not in paths:
+                continue
+            tasks += [(m, kind, f, scale, os.path.join(dest, "props", kind, m["name"])) for m, f in here(metas)
+                      if (kind, m["name"]) not in played]
         with Pool(jobs or min(16, os.cpu_count() or 4), initializer=_init,
-                  initargs=(out, paths, doc.get("visibility", {}), prop_anims)) as pool:
+                  initargs=(out, paths, defaults, prop_anims, doc.get("choices", {}))) as pool:
             done = pool.map(_animation, tasks, chunksize=2)
         print("%s %s: %d meshes, %d animations, %d pictures -> %s" % (
             fighter, costume, n_meshes, len(done), sum(n for _, n in done), dest))

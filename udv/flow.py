@@ -25,6 +25,11 @@ def flow_block(anim, meta, defaults, props=()):
         notes.append("can be cut short from frame %d" % meta["cancel_frame"])
     if meta.get("props"):
         notes.append("with props: %s" % ", ".join(meta["props"]))
+    if meta.get("camera") == "front":
+        notes.append("shown from the front in the game")
+    if meta.get("choices"):
+        notes.append("the game shows one of %s, picked in code" % ", ".join(c.replace("#", "N")
+                                                                         for c in meta["choices"]))
     lines = ["### %s" % meta["title"], "", "`%s` · %s" % (meta["name"], " · ".join(notes)), "", "```",
              "animation %s:" % meta["name"]]
     previous = None
@@ -43,12 +48,16 @@ def flow_block(anim, meta, defaults, props=()):
     return lines
 
 
-def write_flow(cfg, fighter, kind="body"):
+def write_flow(cfg, fighter, kind="body", costume=None):
     doc = load_fighter(cfg["output"], fighter)
     out = os.path.join(cfg["output"], fighter)
-    defaults = doc.get("visibility", {}).get(kind, {})
-    metas = doc["animations"].get(kind, [])
-    lines = ["# %s: the flow of every animation" % doc["display"], "",
+    costume = costume or doc["costumes"][0]
+    defaults = (doc.get("costume_visibility", {}).get(costume, {}).get(kind)
+                or doc.get("visibility", {}).get(kind, {}))
+    metas = [dict(m, file=m.get("files", {}).get(costume, m["file"])) for m in doc["animations"].get(kind, [])
+             if not m.get("costumes") or costume in m["costumes"]]
+    lines = ["# %s: the flow of every animation%s" % (doc["display"], "" if costume == doc["costumes"][0]
+                                                         else " (costume %s)" % costume), "",
              "Made by `udv flow` from the game's animation files (game version %s). Each block is one animation "
              "file. `show NN` is a picture (the same number is the same picture: the pose and the meshes shown); "
              "`hold` is for how many frames (60 per second); in brackets, the meshes shown, then what changes." %
@@ -61,12 +70,13 @@ def write_flow(cfg, fighter, kind="body"):
             lines += ["## " + group, ""]
         props = []
         for k in meta.get("props", []) if kind == "body" else []:
-            names = {a["name"]: a["file"] for a in doc["animations"].get(k, [])}
+            names = {a["name"]: a.get("files", {}).get(costume, a["file"]) for a in doc["animations"].get(k, [])}
             file = names.get(meta["name"]) or names.get(meta["name"][:-1])
             if file:
                 props.append(Anim(os.path.join(out, file)))
         lines += flow_block(Anim(os.path.join(out, meta["file"])), meta, defaults, props)
-    path = os.path.join(out, "FLOW.md" if kind == "body" else "FLOW-%s.md" % kind)
+    path = os.path.join(out, "FLOW%s%s.md" % ("" if kind == "body" else "-" + kind,
+                                            "" if costume == doc["costumes"][0] else "-" + costume))
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print("%s: %d animations -> %s" % (fighter, len(metas), path))

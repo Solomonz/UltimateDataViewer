@@ -74,7 +74,21 @@ def cmd_convert(cfg, args):
 def cmd_flow(cfg, args):
     from .flow import write_flow
     for name in args.fighter:
-        write_flow(cfg, name, args.model)
+        write_flow(cfg, name, args.model, args.costume)
+
+
+def cmd_check(cfg, args):
+    from .check import check
+    names = args.fighter
+    if args.all or not names:
+        index = os.path.join(cfg["output"], "index.json")
+        if not os.path.exists(index):
+            sys.exit("udv: nothing converted yet")
+        import json
+        with open(index, encoding="utf-8") as f:
+            names = [e["name"] for e in json.load(f)["fighters"]]
+    if check(cfg, names):
+        sys.exit(1)
 
 
 def cmd_flat(cfg, args):
@@ -106,6 +120,10 @@ def main(argv=None):
     p = sub.add_parser("flow", help="write FLOW.md: every animation of a converted fighter as pseudocode")
     p.add_argument("fighter", nargs="+")
     p.add_argument("--model", default="body", help="body (default) or a prop's name")
+    p.add_argument("--costume", help="costume slot (default: the first)")
+    p = sub.add_parser("check", help="check that the viewer can show everything converted (default: all)")
+    p.add_argument("fighter", nargs="*")
+    p.add_argument("--all", action="store_true")
     p = sub.add_parser("flat", help="draw flat sprites of a converted fighter (made for Mr. Game & Watch; "
                                     "needs Pillow)")
     p.add_argument("fighter", nargs="+")
@@ -119,7 +137,7 @@ def main(argv=None):
     try:
         cfg = config.load()
         {"info": cmd_info, "fighters": cmd_fighters, "extract": cmd_extract, "convert": cmd_convert,
-         "flow": cmd_flow, "flat": cmd_flat, "serve": cmd_serve}[args.command](cfg, args)
+         "flow": cmd_flow, "flat": cmd_flat, "check": cmd_check, "serve": cmd_serve}[args.command](cfg, args)
     except (config.ConfigError, SourceError, ArcError) as e:
         sys.exit("udv: %s" % e)
 
