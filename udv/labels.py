@@ -121,3 +121,12 @@ def title(name):
         return "Thrown %s%s" % (side, " (by a %s fighter)" % {"big": "big", "dx": "DX", "girl": "slim"}
                                 [m.group(2)] if m.group(2) else "")
     return s
+
+
+def camera(name):
+    """"front" for animations the game shows from the front (the results screen's poses, hitting the screen, riding
+    the Dragoon), else None (the game's side view)."""
+    s = stem(name)
+    if name.lower().startswith("j02") or s == "camerahit" or s.startswith("itemdragoon"):
+        return "front"
+    return None

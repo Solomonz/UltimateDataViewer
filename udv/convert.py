@@ -13,6 +13,7 @@ bones they share, and with its other costumes by the files they hold.
 import hashlib
 import json
 import os
+import re
 import struct
 from array import array
 from collections import defaultdict
@@ -23,7 +24,9 @@ from .hashing import hash40, hex40
 from .naming import animation_file_name
 
 FORMAT = 1
+REVISION = 2          # of the conversion itself: model files made by an earlier revision are made again
 STATIC_BONE = -1                      # mesh objects not bound to any bone: given the identity (the viewer's last slot)
+PLAIN = "(no material)"               # for meshes the files give no material (the game sets their look in code)
 ARTICLE_WORDS = (
     "weapon", "normal_weapon", "sword", "shield", "bow", "arrow", "bullet", "missile", "bomb", "fireball", "fire",
     "breath", "entry", "food", "panel", "parachute", "rescue", "octopus", "oil", "mantle", "pump", "pumpwater",
@@ -167,7 +170,9 @@ def build_model(folder, store):
     for o in mesh["objects"]:
         label = material_of.get((o.name, o.subindex))
         if label is None or label not in materials:
-            continue
+            label = PLAIN
+            materials.setdefault(PLAIN, {"shader": None, "textures": {}, "params": {}, "blend": None,
+                                         "rasterizer": None})
         n = o.vertex_count
         pos = ssbh.attribute_values(mesh, o, "Position0")
         if pos is None:
@@ -257,7 +262,7 @@ def build_model(folder, store):
 
 def model_id(folder):
     """An id for a model and the textures it uses: costumes that share a mesh but not textures get different ids."""
-    h = hashlib.sha1()
+    h = hashlib.sha1(b"revision %d;" % REVISION)
     for name in ("model.nusktb", "model.numdlb", "model.numatb", "model.numshb"):
         h.update(repr(folder.where(name)).encode())
     names = set()
@@ -288,6 +293,19 @@ def _runs(values, frames):
             out[-1][1] += 1
         else:
             out.append([f, 1, v])
+    return out
+
+
+def choice_counts(header, groups):
+    """For each group of interchangeable meshes: the most of its members an animation shows at once."""
+    tracks = {v["name"]: v["runs"] for v in header["visibility"]}
+    out = {}
+    for name, members in groups:
+        runs = [tracks[m] for m in members if m in tracks]
+        if len(runs) < 2:
+            continue
+        cuts = sorted({r[0] for rs in runs for r in rs})
+        out[name] = max(sum(1 for rs in runs if _value_at(rs, f)) for f in cuts)
     return out
 
 
@@ -377,12 +395,13 @@ def _init_worker(source):
 
 
 def _animation_job(job):
-    index, out_path = job
+    index, out_path, groups = job
     data = Context.arc.read_index(index)
     header, blob = build_animation(data)
     container.write(out_path, b"UDVA", header, blob)
     return {"frames": header["frames"], "stepped": header["stepped"], "distinct": header["distinct"],
-            "visibility": sorted({v["name"] for v in header["visibility"]})}
+            "visibility": sorted({v["name"] for v in header["visibility"]}),
+            "choices": sorted(n for n, k in choice_counts(header, groups).items() if k >= 3)}
 
 
 def _model_job(job):
@@ -456,27 +475,55 @@ def discover(arc, fighter, costume_list):
         best = max(model_dirs, key=lambda m: len(moved & bones[m]) / len(moved))
         if len(moved & bones[best]) / len(moved) >= 0.6 and kinds[best] not in motions:
             motions[kinds[best]] = c00[p]
-    # each model in every costume: the folder holding the same file names, falling back on the first costume's
+    # each model in every costume. Named folders by name; the others: the folder that shares the most file data
+    # with the first costume's, then has the same skeleton, then the same file names. Each folder is taken once.
     models = defaultdict(dict)
     for p in model_dirs:
-        names_here = {r.name for r in c00[p]}
-        for c in costume_list:
-            g = groups[c]
-            if c == first:
-                models[kinds[p]][c] = (c00[p], None)
-                continue
+        models[kinds[p]][first] = (c00[p], None)
+    for c in costume_list[1:]:
+        g = groups[c]
+        cands = [q for q, refs in g.items() if any(r.name == has_mesh for r in refs)]
+        cand_bones = {}
+        taken = set()
+        pending = []
+        for p in model_dirs:
             target = hash40("fighter/%s/model/body/%s/" % (fighter, c)) if kinds[p] == "body" else None
             if target is None and kinds[p] in ARTICLE_WORDS:
                 target = hash40("fighter/%s/model/%s/%s/" % (fighter, kinds[p], c))
-            if target not in g:
-                cands = [q for q, refs in g.items() if any(r.name == has_mesh for r in refs)]
-                scored = [(len(names_here & {r.name for r in g[q]}) / len(names_here | {r.name for r in g[q]}), q)
-                          for q in cands]
-                scored = [s for s in scored if s[0] >= 0.6]
-                target = max(scored)[1] if scored else None
-            if target is not None and target in g:
+            if target in g:
                 models[kinds[p]][c] = (g[target], c00[p])
-    return {"models": dict(models), "motions": motions}
+                taken.add(target)
+            else:
+                pending.append(p)
+        scored = []
+        for p in pending:
+            here = {(r.name, arc.where(r.index)[:2]) for r in c00[p]}
+            names_here = {r.name for r in c00[p]}
+            for q in cands:
+                if q in taken:
+                    continue
+                there = g[q]
+                shared = len(here & {(r.name, arc.where(r.index)[:2]) for r in there})
+                if q not in cand_bones:
+                    cand_bones[q] = _bones_of_model(Folder(arc, there))
+                union = bones[p] | cand_bones[q]
+                same_bones = len(bones[p] & cand_bones[q]) / len(union) if union else 0.0
+                names_there = {r.name for r in there}
+                same_names = len(names_here & names_there) / len(names_here | names_there)
+                if shared or (same_bones >= 0.8 and same_names >= 0.5):
+                    scored.append(((shared, same_bones, same_names), p, q))
+        for _score, p, q in sorted(scored, key=lambda x: x[0], reverse=True):
+            if q in taken or c in models[kinds[p]]:
+                continue
+            models[kinds[p]][c] = (g[q], c00[p])
+            taken.add(q)
+    # costumes with body animations of their own (other characters: the Koopalings, Alph...): their folders
+    costume_motions = {}
+    for c in costume_list[1:]:
+        refs = groups[c].get(hash40("fighter/%s/motion/body/%s/" % (fighter, c)))
+        if refs:
+            costume_motions[c] = refs
+    return {"models": dict(models), "motions": motions, "costume_motions": costume_motions}
 
 
 def convert_fighter(cfg, fighter, costume_list=None, articles=True, jobs=None, log=print):
@@ -511,7 +558,11 @@ def convert_fighter(cfg, fighter, costume_list=None, articles=True, jobs=None, l
                 model_files[kind][c] = path
         log("  models and textures written")
         # animations
+        first = costume_list[0]
+        groups = {"body": choice_candidates(out, model_files["body"][first])} if "body" in model_files else {}
         anim_jobs, anim_meta = [], []
+        names_in = defaultdict(set)           # costume -> body animation names its own folder has
+        base_where, base_stems = {}, {}
         for kind, refs in found["motions"].items():
             info = _motion_info(arc, refs)
             for r in refs:
@@ -522,14 +573,64 @@ def convert_fighter(cfg, fighter, costume_list=None, articles=True, jobs=None, l
                     continue
                 stem = data_name[:-len(".nuanmb")]
                 rel = "anims/%s/%s.udva" % (kind, stem)
-                anim_jobs.append((r.index, os.path.join(out, rel)))
-                anim_meta.append((kind, stem, rel, info.get(r.name, {})))
+                anim_jobs.append((r.index, os.path.join(out, rel), groups.get(kind, [])))
+                anim_meta.append((kind, stem, rel, info.get(r.name, {}), None))
+                if kind == "body":
+                    base_where[r.name] = arc.where(r.index)[:2]
+                    base_stems[r.name] = stem
+                    names_in[first].add(stem)
+        written = {}                          # data location -> file, so costumes sharing an animation share it
+        own_files = defaultdict(dict)         # animation name -> {costume: file}
+        for c, refs in found.get("costume_motions", {}).items():
+            info = _motion_info(arc, refs)
+            for r in refs:
+                if r.name == hash40("motion_list.bin"):
+                    continue
+                where = arc.where(r.index)[:2]
+                if r.name in base_stems:      # (a name the first costume has: no need to read the file for it)
+                    stem = base_stems[r.name]
+                else:
+                    data_name = _anim_name(arc, r)
+                    if data_name is None:
+                        continue
+                    stem = data_name[:-len(".nuanmb")]
+                names_in[c].add(stem)
+                if base_where.get(r.name) == where:
+                    continue                  # the same data as the first costume's
+                if where not in written:
+                    written[where] = "anims/body/%s/%s.udva" % (c, stem)
+                    anim_jobs.append((r.index, os.path.join(out, written[where]), groups.get("body", [])))
+                    anim_meta.append(("body", stem, written[where], info.get(r.name, {}), c))
+                own_files[stem][c] = written[where]
         results = pool.map(_animation_job, anim_jobs, chunksize=8)
     animations = defaultdict(list)
-    for (kind, stem, rel, info), res in zip(anim_meta, results):
-        animations[kind].append({"name": stem, "file": rel, "frames": res["frames"], "title": labels.title(stem),
-                                 "group": labels.group(stem), "stepped": res["stepped"], "distinct": res["distinct"],
-                                 **info})
+    extra = {}                                # animations only some later costumes have: name -> meta
+    active = defaultdict(set)
+    for (kind, stem, rel, info, costume), res in zip(anim_meta, results):
+        active[kind].update(res["choices"])
+        meta = {"name": stem, "file": rel, "frames": res["frames"], "title": labels.title(stem),
+                "group": labels.group(stem), "stepped": res["stepped"], "distinct": res["distinct"], **info}
+        if labels.camera(stem):
+            meta["camera"] = labels.camera(stem)
+        if res["choices"]:
+            meta["choices"] = res["choices"]
+        if costume is None:
+            animations[kind].append(meta)
+        elif stem not in names_in[first] and stem not in extra:
+            extra[stem] = meta
+    body_names = {a["name"] for a in animations.get("body", [])}
+    for stem, meta in extra.items():
+        animations["body"].append(meta)
+    for a in animations.get("body", []):
+        files = {c: f for c, f in own_files.get(a["name"], {}).items() if f != a["file"]}
+        if files:
+            a["files"] = files
+        own_folders = found.get("costume_motions", {})
+        # costumes that have it: in their own animation folder, or (without one) the first costume's
+        have = [c for c in costume_list
+                if a["name"] in names_in[c] or (c not in own_folders and c != first and a["name"] in body_names)]
+        if len(have) != len(costume_list):
+            a["costumes"] = have
     # props that play an animation of the same name alongside the body's
     by_kind = {k: {a["name"] for a in v} for k, v in animations.items()}
     for a in animations.get("body", []):
@@ -542,12 +643,28 @@ def convert_fighter(cfg, fighter, costume_list=None, articles=True, jobs=None, l
         v.sort(key=lambda a: a["name"])
     visibility = {k: default_visibility(out, model_files[k], animations.get(k, []))
                   for k in model_files}
+    # a costume that is another character (own model, own default face) gets its own defaults
+    costume_visibility = {}
+    for c in costume_list[1:]:
+        if "body" not in model_files or c not in model_files["body"]:
+            continue
+        metas = [dict(a, file=a.get("files", {}).get(c, a["file"])) for a in animations.get("body", [])
+                 if "costumes" not in a or c in a["costumes"]]
+        own = default_visibility(out, {c: model_files["body"][c]}, metas)
+        if own != visibility.get("body"):
+            costume_visibility[c] = {"body": own}
+    choices = {k: [{"name": n, "members": m} for n, m in groups.get(k, []) if n in active[k]] for k in groups}
     doc = {"format": FORMAT, "name": fighter, "display": fighters.display(fighter), "game_version": arc.version_text,
            "costumes": costume_list, "models": {k: model_files[k] for k in found["models"] if k in model_files},
            "visibility": visibility, "animations": animations}
+    if costume_visibility:
+        doc["costume_visibility"] = costume_visibility
+    if any(choices.values()):
+        doc["choices"] = {k: v for k, v in choices.items() if v}
     with open(os.path.join(out, "fighter.json"), "w", encoding="utf-8") as f:
         json.dump(doc, f, indent=1, ensure_ascii=False)
     _update_index(cfg["output"], doc)
+    _remove_unused(out, doc)
     log("  %d animations (%s)" % (sum(len(v) for v in animations.values()),
                                   ", ".join("%s %d" % (k, len(v)) for k, v in animations.items())))
     return doc
@@ -572,6 +689,49 @@ def default_visibility(out, model_paths, animations):
         if s not in out_map and s.endswith(("_low", "_mid")) and s.rsplit("_", 1)[0] + "_high" in shorts:
             out_map[s] = False
     return out_map
+
+
+def _overlaps(a, b):
+    """Whether two boxes cover the same place: on every axis the shorter span lies mostly inside the longer."""
+    for k in range(3):
+        la, lb = a[1][k] - a[0][k], b[1][k] - b[0][k]
+        inter = min(a[1][k], b[1][k]) - max(a[0][k], b[0][k])
+        if min(la, lb) < 0.05:
+            if inter < -0.05:
+                return False
+        elif inter / min(la, lb) < 0.6:
+            return False
+    return True
+
+
+def choice_candidates(out, model_path):
+    """[(name, members)]: families of numbered meshes ("No1M".."No9M") bound to one bone and drawn in the same place:
+    alternatives the game picks between in code. An animation that shows three or more at once has a choice."""
+    _magic, header = container.read_header(os.path.join(out, model_path))
+    meshes = {}
+    for o in header["objects"]:
+        d = meshes.setdefault(o["short"], {"bones": set(), "lo": [1e9] * 3, "hi": [-1e9] * 3})
+        d["bones"].add(o.get("parent_bone") or "")
+        for k in range(3):
+            d["lo"][k] = min(d["lo"][k], o["bounds"][k])
+            d["hi"][k] = max(d["hi"][k], o["bounds"][3 + k])
+    families = defaultdict(list)
+    for short in meshes:
+        m = re.match(r"^(\D*?)(\d+)(\D.*|)$", short)
+        if m:
+            families[(m.group(1), m.group(3))].append((int(m.group(2)), short))
+    out_groups = []
+    for (pre, post), members in sorted(families.items()):
+        if len(members) < 3:
+            continue
+        names = [s for _, s in sorted(members)]
+        bones = set().union(*(meshes[s]["bones"] for s in names))
+        if len(bones) != 1 or "" in bones:
+            continue
+        boxes = {s: (meshes[s]["lo"], meshes[s]["hi"]) for s in names}
+        if all(_overlaps(boxes[a], boxes[b]) for i, a in enumerate(names) for b in names[i + 1:]):
+            out_groups.append((pre + "#" + post, names))
+    return out_groups
 
 
 def _anim_name(arc, ref):
@@ -600,6 +760,21 @@ def _motion_info(arc, refs):
             d["cancel_frame"] = max(d["cancel_frame"], row["cancel_frame"])
             d["blend"] = max(d["blend"], row["blend"])
     return info
+
+
+def _remove_unused(out, doc):
+    """Model and animation files an earlier conversion wrote that this fighter no longer uses."""
+    used = {p for per in doc["models"].values() for p in per.values()}
+    for metas in doc["animations"].values():
+        for m in metas:
+            used.add(m["file"])
+            used.update(m.get("files", {}).values())
+    for top in ("models", "anims"):
+        for folder, _dirs, files in os.walk(os.path.join(out, top)):
+            for f in files:
+                rel = os.path.relpath(os.path.join(folder, f), out).replace(os.sep, "/")
+                if rel not in used:
+                    os.remove(os.path.join(folder, f))
 
 
 def _update_index(output, doc):
