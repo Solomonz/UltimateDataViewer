@@ -336,6 +336,59 @@ function renderChoices() {
   box.hidden = !box.childElementCount;
 }
 
+// ------------------------------------------------------------------ sounds
+let playing = null;
+
+// the current costume's sound banks: [{kind: 'se' | 'vc', list: [{name, file, seconds, ...}]}]
+function soundBanks() {
+  const s = state.fighter && state.fighter.sounds;
+  if (!s) return [];
+  const ids = s.costumes[state.costume] || s.costumes[state.fighter.costumes[0]] || {};
+  return ['se', 'vc'].filter(k => ids[k] && s.banks[ids[k]]).map(k => ({ kind: k, list: s.banks[ids[k]] }));
+}
+
+function soundButton(e) {
+  const b = document.createElement('button');
+  b.textContent = `▶ ${e.name.replace(/^(se|vc)_[^_]+_/, '')}`;
+  b.title = `${e.name} · ${e.seconds.toFixed(2)} s${e.channels > 1 ? ' · stereo' : ''}`;
+  b.onclick = () => {
+    if (playing) { playing.audio.pause(); playing.button.classList.remove('on'); }
+    const audio = new Audio(`${DATA}${state.fighter.name}/${e.file}`);
+    playing = { audio, button: b };
+    b.classList.add('on');
+    audio.onended = () => b.classList.remove('on');
+    audio.play();
+  };
+  return b;
+}
+
+function renderSounds() {
+  const banks = soundBanks();
+  const matched = $('soundMatched'), all = $('soundAll');
+  matched.textContent = '';
+  all.textContent = '';
+  if (!banks.length) {
+    $('soundNote').textContent = state.fighter && state.fighter.sounds === undefined
+      ? 'No sounds converted for this fighter (convert it again without --no-sounds).' : 'This fighter has no sounds.';
+    return;
+  }
+  const byName = new Map(banks.flatMap(b => b.list.map(e => [e.name, e])));
+  const mine = (state.kind === 'body' && state.meta && state.meta.sounds || []).map(n => byName.get(n)).filter(Boolean);
+  $('soundNote').textContent = mine.length
+    ? 'Named like this animation (a guess from the names: the game\'s scripts decide which sound plays on which frame):'
+    : 'No sound is named like this animation. All of the fighter\'s sounds:';
+  for (const e of mine) matched.append(soundButton(e));
+  const filter = $('soundFilter').value.toLowerCase().trim();
+  for (const b of banks) {
+    const list = b.list.filter(e => !filter || e.name.toLowerCase().includes(filter));
+    if (!list.length) continue;
+    const h = document.createElement('h4');
+    h.textContent = `${b.kind === 'se' ? 'Sound effects' : 'Voice'} (${list.length})`;
+    all.append(h);
+    for (const e of list) all.append(soundButton(e));
+  }
+}
+
 // ------------------------------------------------------------------ selection
 // the current model's animations in the current costume
 function animations(kind = state.kind) {
@@ -465,6 +518,7 @@ async function selectAnimation(name, refit = true) {
   renderFlow();
   renderTimeline();
   renderMeshes();
+  renderSounds();
   writeHash();
   if (refit) fit(); else draw();
 }
@@ -569,6 +623,7 @@ function bind() {
   $('costume').onchange = e => { state.costume = e.target.value; renderKinds(); selectModel(state.meta?.name); };
   $('kind').onchange = e => { state.kind = e.target.value; state.overrides.clear(); selectModel(); };
   $('filter').oninput = renderList;
+  $('soundFilter').oninput = renderSounds;
   $('play').onclick = () => setPlaying(!state.playing);
   $('prev').onclick = () => { setPlaying(false); setFrame(state.frame - 1); };
   $('next').onclick = () => { setPlaying(false); setFrame(state.frame + 1); };

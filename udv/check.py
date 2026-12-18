@@ -32,6 +32,12 @@ def check_fighter(cfg, fighter):
                 if not h["objects"]:
                     problems.append("%s %s: the model has no meshes" % (kind, costume))
             counts["models"] += 1
+    counts["sounds"] = 0
+    for bank, entries in (doc.get("sounds") or {}).get("banks", {}).items():
+        for e in entries:
+            if not os.path.exists(os.path.join(out, e["file"])):
+                problems.append("sound %s (%s) is missing: %s" % (e["name"], bank, e["file"]))
+            counts["sounds"] += 1
     seen = {}
     for kind, metas in doc["animations"].items():
         per = doc["models"].get(kind)
@@ -77,8 +83,8 @@ def check(cfg, names):
         status = "ok" if not problems else "%d problem(s)" % len(problems)
         if notes:
             status += ", %d note(s)" % len(notes)
-        print("%-12s %3d models, %5d animation/model pairs: %s" % (name, counts["models"], counts["animations"],
-                                                                    status))
+        print("%-12s %3d models, %5d animation/model pairs, %4d sounds: %s" % (
+            name, counts["models"], counts["animations"], counts["sounds"], status))
         for p in problems[:20]:
             print("    problem: " + p)
         if len(problems) > 20:

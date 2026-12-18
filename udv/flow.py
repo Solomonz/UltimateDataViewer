@@ -45,6 +45,9 @@ def flow_block(anim, meta, defaults, props=()):
         head = "show %02d" % sprite if stepped else "pose moves"
         lines.append("    %s  hold %3d   # %s   [%s]" % (head, length, span, what))
     lines += ["    " + ("repeat" if meta.get("loop") else "end"), "```", ""]
+    if meta.get("sounds"):
+        lines += ["Sounds named like it (a guess from the names; the game's scripts decide what plays when): " +
+                  ", ".join("`%s`" % n for n in meta["sounds"]), ""]
     return lines
 
 

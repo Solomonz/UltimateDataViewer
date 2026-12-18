@@ -130,3 +130,50 @@ def camera(name):
     if name.lower().startswith("j02") or s == "camerahit" or s.startswith("itemdragoon"):
         return "front"
     return None
+
+
+# Which sounds an animation's name suggests: (pattern of the animation's name without its prefix, prefixes of the
+# sound names without "se_<fighter>_" / "vc_<fighter>_"). A guess from names only: which sound plays on which frame
+# is decided by the game's scripts, which this tool does not read.
+SIDE = {"n": "n", "s": "s", "hi": "h", "lw": "l", "f": "f", "b": "b"}   # (sound names use one letter)
+SOUND_HINTS = [
+    (r"^walk", ["step"]), (r"^(run|dash)$", ["step", "dash"]), (r"^(runbraker|walkbraker)", ["dash_stop", "step"]),
+    (r"^turn", ["dash_stop", "step"]), (r"^jumpsquat", ["jump"]), (r"^jump", ["jump"]), (r"^landing(air)?", ["landing"]),
+    (r"^squatrv", ["rise"]), (r"^squat", ["squat"]), (r"^escapeair", ["escapeair", "escape"]),
+    (r"^escape", ["escape"]),
+    # attacks: the move's own sounds, and the voice's attack grunts (vc_<fighter>_attack01...)
+    (r"^attackair(n|f|b|hi|lw)", ["attackair_{1}", "attack0"]),
+    (r"^attack(s|hi|lw)4", ["smash_{1}", "smash_start", "attack0"]),
+    (r"^attack1[1-3]$", ["attack1", "attack_1", "attack0"]), (r"^attack100", ["attack100", "attack0"]),
+    (r"^attackend", ["attack100_end", "attackend", "attack0"]), (r"^attackdash", ["attackdash", "attack0"]),
+    (r"^attack(s|hi|lw)3", ["attackhard_{1}", "attack{1}3", "attack0"]),
+    (r"^special(air)?(n|s|hi|lw)", ["special_{2}"]), (r"^final", ["final"]), (r"^appeal", ["appeal"]),
+    (r"^entry", ["appear", "entry"]), (r"^win", ["win"]), (r"^lose", ["lose"]), (r"^missfoot", ["missfoot"]),
+    (r"^cliff", ["cliff"]), (r"^ottotto", ["ottotto"]), (r"^furafura", ["furafura"]), (r"^sleep", ["furasleep", "sleep"]),
+    (r"^passive", ["passive"]), (r"^damagefly", ["damagefly", "damage"]), (r"^damage", ["damage"]),
+    (r"^down", ["down"]), (r"^swim", ["swim"]), (r"^catch", ["catch"]), (r"^throw", ["throw"]),
+    (r"^heavy", ["heavyget", "heavy"]),
+]
+
+
+def sound_matches(name, sound_names):
+    """The sounds whose names suggest they belong to an animation (see SOUND_HINTS), in the banks' order."""
+    s = stem(name)
+    prefixes = []
+    for pattern, hints in SOUND_HINTS:
+        m = re.match(pattern, s)
+        if m:
+            for h in hints:
+                for i, g in enumerate(m.groups(), 1):
+                    h = h.replace("{%d}" % i, SIDE.get(g or "", g or ""))
+                prefixes.append(h.lower())
+            break
+    if not prefixes:
+        return []
+    out = []
+    for full in sound_names:
+        parts = full.lower().split("_", 2)          # se / vc, the fighter, the rest
+        rest = parts[2] if len(parts) == 3 else full.lower()
+        if any(rest.startswith(p) for p in prefixes):
+            out.append(full)
+    return out

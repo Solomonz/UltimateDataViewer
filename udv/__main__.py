@@ -61,7 +61,8 @@ def cmd_convert(cfg, args):
     failed = []
     for name in names:
         try:
-            convert_fighter(cfg, name, args.costume, articles=not args.no_props, jobs=args.jobs)
+            convert_fighter(cfg, name, args.costume, articles=not args.no_props, jobs=args.jobs,
+                            sounds=not args.no_sounds)
         except Exception as e:                              # one fighter's problem does not stop the others
             failed.append(name)
             print("%s: FAILED: %s: %s" % (name, type(e).__name__, e))
@@ -116,6 +117,7 @@ def main(argv=None):
     p.add_argument("--all", action="store_true", help="every fighter in the game data")
     p.add_argument("--costume", action="append", help="only these costume slots (repeat; default all)")
     p.add_argument("--no-props", action="store_true", help="only the fighter's body, not its separate props")
+    p.add_argument("--no-sounds", action="store_true", help="leave out the fighter's sound effects and voice")
     p.add_argument("-j", "--jobs", type=int, help="worker processes (default: up to 16)")
     p = sub.add_parser("flow", help="write FLOW.md: every animation of a converted fighter as pseudocode")
     p.add_argument("fighter", nargs="+")

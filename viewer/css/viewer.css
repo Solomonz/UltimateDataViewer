@@ -68,3 +68,12 @@ pre .now { background: #f4d9a6; }
 #meshes span.off { opacity: .45; }
 #meshes select { font-size: 11px; padding: 0 2px; }
 @media (max-width: 1000px) { body { grid-template-columns: 240px 1fr; } .cols { grid-template-columns: 1fr; } }
+.sounds { display: grid; gap: 6px; }
+.sounds input[type=search] { width: 100%; }
+#soundMatched, #soundAll { display: flex; flex-wrap: wrap; gap: 4px; }
+#soundAll { max-height: 220px; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 4px;
+            padding: 6px; }
+#soundAll h4 { width: 100%; margin: 4px 0 0; font-size: 11px; color: var(--ink-soft); font-weight: 600; }
+.sounds button { padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px; background: #fff; cursor: pointer;
+                 font: 11px var(--mono); color: var(--ink); }
+.sounds button.on { background: var(--ink); color: var(--panel); }

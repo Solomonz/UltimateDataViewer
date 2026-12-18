@@ -5,6 +5,7 @@
   textures/<id>.udvt       the first level of a texture, as linear rows of pixels or compressed blocks
   anims/<model>/<name>.udva  an animation: per-frame bone transforms, mesh visibility, material values, and the
                            runs of identical frames ("segments") the sprite flow is made of
+  sounds/<bank>/<costume>/<name>.wav  the fighter's sound effects (se) and voice (vc), 16-bit PCM
 
 Props and other separate models of a fighter ("articles") are found as the model folders of its load groups. Their
 folder names are not stored, so a few likely names are tried; each is paired with its animation folder by the
@@ -19,7 +20,7 @@ from array import array
 from collections import defaultdict
 from multiprocessing import Pool
 
-from . import anim, container, fighters, labels, motionlist, ssbh, texture
+from . import anim, audio, container, fighters, labels, motionlist, ssbh, texture
 from .hashing import hash40, hex40
 from .naming import animation_file_name
 
@@ -421,6 +422,43 @@ def _model_job(job):
     return results
 
 
+def _sound_job(job):
+    """Every sound of one bank as a WAV file: [{"name", "file", "seconds", "channels", "rate", "loop"}]."""
+    index, out, rel = job
+    out_list = []
+    for name, data in audio.bank_sounds(Context.arc.read_index(index)):
+        try:
+            info, pcm = audio.idsp_to_pcm(data)
+        except (audio.AudioError, struct.error):
+            continue
+        safe = re.sub(r"[^A-Za-z0-9_.-]", "_", name)
+        audio.write_wav(os.path.join(out, rel, safe + ".wav"), info, pcm)
+        out_list.append({"name": name, "file": "%s/%s.wav" % (rel, safe),
+                         "seconds": round(info["samples"] / info["rate"], 3), "channels": info["channels"],
+                         "rate": info["rate"], "loop": info["loop"]})
+    return out_list
+
+
+def sound_banks(arc, fighter, costume_list):
+    """The fighter's sound banks: ({bank id: path index}, {costume: {"se": bank id, "vc": bank id}}). A costume with
+    a bank of its own (vc_<fighter>_c01...) whose sounds differ gets its own id; others share."""
+    banks, ids, per_costume = {}, {}, defaultdict(dict)
+    for kind, folder in (("se", "fighter"), ("vc", "fighter_voice")):
+        base = "sound/bank/%s/%s_%s" % (folder, kind, fighter)
+        for c in costume_list:
+            index = arc.path_index("%s_%s.nus3audio" % (base, c)) if c != costume_list[0] else None
+            if index is None:
+                index = arc.path_index(base + ".nus3audio")
+            if index is None:
+                continue
+            where = (kind, arc.where(index)[:2])
+            if where not in ids:
+                ids[where] = "%s/%s" % (kind, c)
+                banks[ids[where]] = index
+            per_costume[c][kind] = ids[where]
+    return banks, dict(per_costume)
+
+
 def _bones_of_model(folder):
     try:
         return {b["name"] for b in ssbh.read_skeleton(folder.get("model.nusktb"))["bones"]}
@@ -526,7 +564,7 @@ def discover(arc, fighter, costume_list):
     return {"models": dict(models), "motions": motions, "costume_motions": costume_motions}
 
 
-def convert_fighter(cfg, fighter, costume_list=None, articles=True, jobs=None, log=print):
+def convert_fighter(cfg, fighter, costume_list=None, articles=True, jobs=None, log=print, sounds=True):
     from .arc import Arc
     from .sources import open_source
     from .__main__ import costumes as all_costumes
@@ -603,6 +641,11 @@ def convert_fighter(cfg, fighter, costume_list=None, articles=True, jobs=None, l
                     anim_meta.append(("body", stem, written[where], info.get(r.name, {}), c))
                 own_files[stem][c] = written[where]
         results = pool.map(_animation_job, anim_jobs, chunksize=8)
+        # sounds: each bank once
+        banks, bank_of = sound_banks(arc, fighter, costume_list) if sounds else ({}, {})
+        bank_ids = sorted(banks)
+        bank_lists = pool.map(_sound_job, [(banks[b], out, "sounds/" + b) for b in bank_ids]) if bank_ids else []
+    sound_doc = {"banks": dict(zip(bank_ids, bank_lists)), "costumes": bank_of} if bank_ids else None
     animations = defaultdict(list)
     extra = {}                                # animations only some later costumes have: name -> meta
     active = defaultdict(set)
@@ -654,6 +697,14 @@ def convert_fighter(cfg, fighter, costume_list=None, articles=True, jobs=None, l
         if own != visibility.get("body"):
             costume_visibility[c] = {"body": own}
     choices = {k: [{"name": n, "members": m} for n, m in groups.get(k, []) if n in active[k]] for k in groups}
+    if sound_doc:                              # sounds named like each body animation (in the first costume's banks)
+        first_banks = bank_of.get(costume_list[0], {})
+        names = [e["name"] for kind in ("se", "vc") if kind in first_banks
+                 for e in sound_doc["banks"][first_banks[kind]]]
+        for a in animations.get("body", []):
+            matched = labels.sound_matches(a["name"], names)
+            if matched:
+                a["sounds"] = matched
     doc = {"format": FORMAT, "name": fighter, "display": fighters.display(fighter), "game_version": arc.version_text,
            "costumes": costume_list, "models": {k: model_files[k] for k in found["models"] if k in model_files},
            "visibility": visibility, "animations": animations}
@@ -661,12 +712,16 @@ def convert_fighter(cfg, fighter, costume_list=None, articles=True, jobs=None, l
         doc["costume_visibility"] = costume_visibility
     if any(choices.values()):
         doc["choices"] = {k: v for k, v in choices.items() if v}
+    if sound_doc:
+        doc["sounds"] = sound_doc
     with open(os.path.join(out, "fighter.json"), "w", encoding="utf-8") as f:
         json.dump(doc, f, indent=1, ensure_ascii=False)
     _update_index(cfg["output"], doc)
     _remove_unused(out, doc)
-    log("  %d animations (%s)" % (sum(len(v) for v in animations.values()),
-                                  ", ".join("%s %d" % (k, len(v)) for k, v in animations.items())))
+    log("  %d animations (%s)%s" % (sum(len(v) for v in animations.values()),
+                                    ", ".join("%s %d" % (k, len(v)) for k, v in animations.items()),
+                                    "; %d sounds in %d bank(s)" % (sum(len(v) for v in sound_doc["banks"].values()),
+                                                                   len(sound_doc["banks"])) if sound_doc else ""))
     return doc
 
 
@@ -769,7 +824,9 @@ def _remove_unused(out, doc):
         for m in metas:
             used.add(m["file"])
             used.update(m.get("files", {}).values())
-    for top in ("models", "anims"):
+    for bank in (doc.get("sounds") or {}).get("banks", {}).values():
+        used.update(e["file"] for e in bank)
+    for top in ("models", "anims", "sounds"):
         for folder, _dirs, files in os.walk(os.path.join(out, top)):
             for f in files:
                 rel = os.path.relpath(os.path.join(folder, f), out).replace(os.sep, "/")
