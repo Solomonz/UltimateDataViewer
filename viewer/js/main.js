@@ -16,6 +16,7 @@ const state = {
   segments: [], stepped: false, distinct: 0,
   yaw: 0, pitch: 0, zoom: 10, target: [0, 8, 0], overrides: new Map(), token: 0,
   choice: new Map(),        // group of interchangeable meshes -> the member shown ('' = all)
+  mode: '3d',               // '2d': flat, as the game's own 2-D look and the flat sprites; '3d': lit and textured
 };
 const models = new Map();
 let renderer;
@@ -125,7 +126,7 @@ function draw() {
   if (!state.main) return;
   const view = viewMatrix(), proj = projection(W / H);
   const list = items(state.frame);
-  renderer.draw(list, view, proj, { width: W, height: H, lit: state.lit });
+  renderer.draw(list, view, proj, { width: W, height: H, lit: state.lit, flat: state.mode === '2d' });
   // overlay: the ground line, and the skeleton
   const toScreen = p => {
     const v = transformPoint(view, ...p), c = transformPoint(proj, ...v);
@@ -409,6 +410,7 @@ async function selectModel(anim) {
   const model = await gpuModel(path);
   if (token !== state.token) return;
   state.main = model;
+  if (state.kind === 'body') setMode(defaultMode(model), false);
   if (renderer.missingFormats.size) {
     message(`This browser cannot show ${[...renderer.missingFormats].join(', ')} textures; those parts are drawn plain.`);
   } else message('');
@@ -482,6 +484,24 @@ function stepSegment(d) {
   setFrame(state.segments[i][0]);
 }
 
+function setMode(mode, remember = true) {
+  state.mode = mode;
+  if (remember && state.fighter) localStorage.setItem(`udv-mode-${state.fighter.name}`, mode);
+  $('mode2d').setAttribute('aria-pressed', mode === '2d');
+  $('mode3d').setAttribute('aria-pressed', mode === '3d');
+  $('lit').disabled = mode === '2d';
+  if (mode === '2d') { state.pitch = 0; state.yaw = state.meta && state.meta.camera === 'front' ? -Math.PI / 2 : 0; }
+  fit();
+}
+
+function defaultMode(model) {
+  const saved = localStorage.getItem(`udv-mode-${state.fighter.name}`);
+  if (saved === '2d' || saved === '3d') return saved;
+  const mats = Object.values(model.materials);
+  const flatLook = mats.length && mats.every(m => !m.tex.col) && mats.some(m => m.tex.emi);
+  return flatLook ? '2d' : '3d';
+}
+
 function setPlaying(p) {
   state.playing = p;
   $('play').textContent = p ? 'Pause' : 'Play';
@@ -510,7 +530,7 @@ async function exportZip() {
   const job = {
     name: m.name, frames: a.frames, segments, size: [W, H], pxPerUnit: scale,
     origin: [(origin[0] - l) * scale, (t - origin[1]) * scale],
-    render: frame => renderer.renderPixels(items(frame), view, proj, W, H, { lit: state.lit }),
+    render: frame => renderer.renderPixels(items(frame), view, proj, W, H, { lit: state.lit, flat: state.mode === '2d' }),
     flow: flowLines().map(x => (typeof x === 'string' ? x : x.text)).join('\n') + '\n',
     progress: (done, all) => { status.textContent = `Rendering ${done} / ${all}…`; },
   };
@@ -560,6 +580,8 @@ function bind() {
   $('lit').onchange = e => { state.lit = e.target.checked; draw(); };
   $('bones').onchange = e => { state.bones = e.target.checked; draw(); };
   $('bg').onchange = e => { $('stage').className = e.target.value; };
+  $('mode2d').onclick = () => setMode('2d');
+  $('mode3d').onclick = () => setMode('3d');
   $('viewSide').onclick = () => { state.yaw = 0; state.pitch = 0; fit(); };
   $('viewFront').onclick = () => { state.yaw = -Math.PI / 2; state.pitch = 0; fit(); };
   $('viewFit').onclick = fit;
@@ -578,7 +600,7 @@ function bind() {
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.x = e.clientX; drag.y = e.clientY;
-    if (drag.pan) {
+    if (drag.pan || state.mode === '2d') {
       const k = 2 * state.zoom / stage.clientHeight, v = viewMatrix();
       for (let i = 0; i < 3; i++) state.target[i] += -dx * k * v[i * 4] + dy * k * v[i * 4 + 1];
     } else {
@@ -645,6 +667,7 @@ async function route() {
   await selectFighter(known.name, costume, kind || 'body', anim);
 }
 
-window.udv = { state, selectFighter, selectModel, selectAnimation, animations, draw, items, animationBounds };
+window.udv = { state, selectFighter, selectModel, selectAnimation, animations, draw, items, animationBounds,
+               viewMatrix, renderer: () => renderer };
 
 start();

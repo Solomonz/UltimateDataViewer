@@ -37,9 +37,18 @@ uniform sampler2D uCol, uCol2, uEmi, uEmi2, uPrm;
 uniform int uHas;                 // 1 col, 2 col2, 4 emi, 8 emi2, 16 prm
 uniform vec4 uCV0, uCV3, uCV6, uCV8, uCV13, uCV31, uTex0;
 uniform float uLit;
+uniform vec4 uFlat;               // 2-D: one colour per material (rgb, sRGB), when a is 1
 out vec4 outColor;
 vec2 layer(vec2 uv, vec4 t) { return uv * t.xy + t.zw; }
+vec3 srgb(vec3 c) {               // linear -> sRGB, exactly (textures marked sRGB are decoded by the same curve)
+  c = clamp(c, 0.0, 1.0);
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
 void main() {
+  if (uFlat.a > 0.5) {
+    outColor = vec4(uFlat.rgb, 1.0);
+    return;
+  }
   vec2 uv = layer(vUv0, uCV6);
   vec4 base = (uHas & 1) != 0 ? texture(uCol, layer(uv, uTex0)) : vec4(0.0, 0.0, 0.0, 1.0);
   if ((uHas & 2) != 0) {
@@ -65,7 +74,7 @@ void main() {
   if ((uHas & 8) != 0) color += texture(uEmi2, vUv1).rgb * uCV3.rgb;
   color *= uCV8.rgb;
   float alpha = clamp(base.a, 0.0, 1.0);
-  outColor = vec4(pow(max(color, 0.0), vec3(1.0 / 2.2)) * alpha, alpha);
+  outColor = vec4(srgb(color) * alpha, alpha);
 }`;
 
 const PASSES = { opaque: 0, far: 1, sort: 2, near: 3 };
@@ -102,11 +111,69 @@ export class Renderer {
     this.program = p;
     this.u = {};
     for (const name of ['uBones', 'uView', 'uProj', 'uCol', 'uCol2', 'uEmi', 'uEmi2', 'uPrm', 'uHas', 'uCV0', 'uCV3',
-                        'uCV6', 'uCV8', 'uCV13', 'uCV31', 'uTex0', 'uLit']) {
+                        'uCV6', 'uCV8', 'uCV13', 'uCV31', 'uTex0', 'uLit', 'uFlat']) {
       this.u[name] = gl.getUniformLocation(p, name);
     }
     this.textures = new Map();
     this.white = this.solidTexture([255, 255, 255, 255]);
+  }
+
+  // a material's one colour for 2-D: the average of its colour texture (else its emission texture), weighted by
+  // alpha, averaged in sRGB as the flat sprites are, read back from the GPU (which decodes every texture format);
+  // plain grey without either
+  flatColor(m) {
+    if (m.flat) return m.flat;
+    const t = m.tex.col || m.tex.emi;
+    if (!t) return (m.flat = [140 / 255, 140 / 255, 140 / 255]);
+    const gl = this.gl;
+    if (!this.avg) {
+      const vs = `#version 300 es
+out vec2 vUv;
+void main() { vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); vUv = p; gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
+      const fs = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform sampler2D uTex;
+out vec4 o;
+vec3 srgb(vec3 c) {
+  c = clamp(c, 0.0, 1.0);
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+void main() { vec4 t = texture(uTex, vUv); o = vec4(srgb(t.rgb), t.a); }`;
+      const prog = gl.createProgram();
+      gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, vs));
+      gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(prog);
+      const target = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, target);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 16, 16, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      const fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
+      this.avg = { prog, fb, vao: gl.createVertexArray(), loc: gl.getUniformLocation(prog, 'uTex') };
+    }
+    const previous = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.avg.fb);
+    gl.viewport(0, 0, 16, 16);
+    gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+    gl.useProgram(this.avg.prog);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.uniform1i(this.avg.loc, 0);
+    gl.bindVertexArray(this.avg.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const px = new Uint8Array(16 * 16 * 4);
+    gl.readPixels(0, 0, 16, 16, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, previous);
+    let r = 0, g = 0, b = 0, w = 0, r0 = 0, g0 = 0, b0 = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const a = px[i + 3] / 255;
+      r += px[i] * a; g += px[i + 1] * a; b += px[i + 2] * a; w += a;
+      r0 += px[i]; g0 += px[i + 1]; b0 += px[i + 2];
+    }
+    m.flat = w > 0.5 ? [r / w / 255, g / w / 255, b / w / 255] : [r0 / 256 / 255, g0 / 256 / 255, b0 / 256 / 255];
+    return m.flat;
   }
 
   solidTexture(rgba) {
@@ -204,6 +271,7 @@ export class Renderer {
       gl.bindVertexArray(null);
       const material = materials[o.material];
       return { vao, count: o.indices, type: u32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, material, short: o.short,
+               subindex: o.subindex,
                name: o.name, order, sortBias: o.sort_bias, depthWrite: o.depth_write, depthTest: o.depth_test,
                positions: typed(c, o.position, Float32Array), joints: typed(c, o.joints, Uint16Array),
                weights: typed(c, o.weights, Float32Array) };
@@ -225,8 +293,13 @@ export class Renderer {
   }
 
   // draw several posed models: [{model, rows, visible(short) -> bool, material(label, param) -> values}]
-  draw(items, view, proj, { width, height, lit = true, clear = true } = {}) {
+  // flat: 2-D, as the flat sprites are drawn: one colour per material, no lighting, layers painted in order
+  // (all outer outlines, then inner outlines, then bodies: the meshes' subindex), no depth test
+  draw(items, view, proj, { width, height, lit = true, clear = true, flat = false } = {}) {
     const gl = this.gl;
+    if (flat) {                                   // (the colours first: working them out uses the GPU too)
+      for (const item of items) for (const o of item.model.objects) if (!o.material.flat) this.flatColor(o.material);
+    }
     gl.viewport(0, 0, width, height);
     if (clear) {
       gl.clearColor(0, 0, 0, 0);
@@ -249,7 +322,12 @@ export class Renderer {
         if (!o.material.skip && item.visible(o.short)) queue.push([item, o]);
       }
     }
-    queue.sort((a, b) => (a[1].material.pass - b[1].material.pass));
+    if (flat) {
+      queue.sort((a, b) => (a[1].subindex - b[1].subindex) || (a[1].material.pass - b[1].material.pass)
+                           || (a[1].sortBias - b[1].sortBias) || (items.indexOf(a[0]) - items.indexOf(b[0])));
+    } else {
+      queue.sort((a, b) => (a[1].material.pass - b[1].material.pass));
+    }
     let boundModel = null;
     for (const [item, o] of queue) {
       if (boundModel !== item.model) {
@@ -276,6 +354,18 @@ export class Renderer {
       gl.uniform4fv(this.u.uCV31, vec('CustomVector31') || IDENTITY_UV);
       const t0 = item.material(m.label, 'nfTexture0[0]');
       gl.uniform4fv(this.u.uTex0, t0 ? [t0[0], t0[1], t0[3], t0[4]] : IDENTITY_UV);
+      if (flat) {
+        const c = m.flat;
+        gl.uniform4f(this.u.uFlat, c[0], c[1], c[2], 1);
+        gl.disable(gl.DEPTH_TEST);
+        gl.depthMask(false);
+        gl.disable(gl.CULL_FACE);
+        gl.disable(gl.BLEND);
+        gl.bindVertexArray(o.vao);
+        gl.drawElements(gl.TRIANGLES, o.count, o.type, 0);
+        continue;
+      }
+      gl.uniform4f(this.u.uFlat, 0, 0, 0, 0);
       if (o.depthTest) gl.enable(gl.DEPTH_TEST); else gl.disable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       gl.depthMask(!!o.depthWrite);

@@ -35,10 +35,11 @@ def _pillow():
 
 
 def material_colors(out, model):
-    """{material label: (r, g, b)}: the average colour of each material's emission or colour texture."""
+    """{material label: (r, g, b)}: the average colour of each material's colour texture, else its emission
+    texture (as the viewer's 2-D mode does)."""
     colors = {}
     for label, m in model.materials.items():
-        tid = m["textures"].get("Texture5") or m["textures"].get("Texture0")
+        tid = m["textures"].get("Texture0") or m["textures"].get("Texture5")   # (colour, else emission)
         if not tid:
             if not m.get("shader"):                     # a mesh the files give no material: plain grey
                 colors[label] = (140, 140, 140)

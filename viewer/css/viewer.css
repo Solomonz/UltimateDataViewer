@@ -41,6 +41,10 @@ main > * { flex-shrink: 0; }
 .controls button { padding: 3px 10px; border: 1px solid var(--line); border-radius: 4px; background: #fff;
                    cursor: pointer; color: var(--ink); }
 .controls button.primary { background: var(--ink); color: var(--panel); border-color: var(--ink); min-width: 64px; }
+.controls .toggle button { min-width: 40px; }
+.controls .toggle button:first-of-type { border-radius: 4px 0 0 4px; }
+.controls .toggle button:last-of-type { border-radius: 0 4px 4px 0; margin-left: -5px; }
+.controls button[aria-pressed=true] { background: var(--ink); color: var(--panel); border-color: var(--ink); }
 .controls label { display: flex; align-items: center; gap: 4px; color: var(--ink-soft); font-size: 13px; }
 .controls .group { display: flex; gap: 4px; align-items: center; color: var(--ink-soft); font-size: 13px; }
 .readout { font-family: var(--mono); font-size: 12px; margin-left: auto; font-variant-numeric: tabular-nums; }
