@@ -126,6 +126,18 @@ export class Renderer {
     const t = m.tex.col || m.tex.emi;
     if (!t) return (m.flat = [140 / 255, 140 / 255, 140 / 255]);
     const gl = this.gl;
+    // (saved before anything is bound here, and put back whatever happens: drawing must go on where it was going)
+    const previous = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    try {
+      return this.measureFlat(m, t);
+    } finally {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, previous);
+      gl.bindVertexArray(null);
+    }
+  }
+
+  measureFlat(m, t) {
+    const gl = this.gl;
     if (!this.avg) {
       const vs = `#version 300 es
 out vec2 vUv;
@@ -152,7 +164,6 @@ void main() { vec4 t = texture(uTex, vUv); o = vec4(srgb(t.rgb), t.a); }`;
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
       this.avg = { prog, fb, vao: gl.createVertexArray(), loc: gl.getUniformLocation(prog, 'uTex') };
     }
-    const previous = gl.getParameter(gl.FRAMEBUFFER_BINDING);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.avg.fb);
     gl.viewport(0, 0, 16, 16);
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
@@ -164,8 +175,6 @@ void main() { vec4 t = texture(uTex, vUv); o = vec4(srgb(t.rgb), t.a); }`;
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     const px = new Uint8Array(16 * 16 * 4);
     gl.readPixels(0, 0, 16, 16, gl.RGBA, gl.UNSIGNED_BYTE, px);
-    gl.bindVertexArray(null);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, previous);
     let r = 0, g = 0, b = 0, w = 0, r0 = 0, g0 = 0, b0 = 0;
     for (let i = 0; i < px.length; i += 4) {
       const a = px[i + 3] / 255;
@@ -383,6 +392,12 @@ void main() { vec4 t = texture(uTex, vUv); o = vec4(srgb(t.rgb), t.a); }`;
     }
     gl.bindVertexArray(null);
     gl.depthMask(true);
+  }
+
+  // draw on the page's canvas (whatever framebuffer was left bound)
+  drawCanvas(items, view, proj, opts) {
+    this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, null);
+    this.draw(items, view, proj, opts);
   }
 
   // render offscreen at a given size (multisampled) and read back straight-alpha RGBA rows, top row first

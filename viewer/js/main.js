@@ -126,7 +126,7 @@ function draw() {
   if (!state.main) return;
   const view = viewMatrix(), proj = projection(W / H);
   const list = items(state.frame);
-  renderer.draw(list, view, proj, { width: W, height: H, lit: state.lit, flat: state.mode === '2d' });
+  renderer.drawCanvas(list, view, proj, { width: W, height: H, lit: state.lit, flat: state.mode === '2d' });
   // overlay: the ground line, and the skeleton
   const toScreen = p => {
     const v = transformPoint(view, ...p), c = transformPoint(proj, ...v);
