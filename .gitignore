@@ -4,9 +4,6 @@ config.json
 # Everything made from the game's data: it is Nintendo's, so it is never committed or shared
 output/
 
-# Release zips made by tools/package.py
-dist/
-
 # Python
 __pycache__/
 *.pyc
