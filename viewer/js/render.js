@@ -36,7 +36,9 @@ in vec3 vNormal;
 in vec2 vUv0, vUv1;
 uniform sampler2D uCol, uCol2, uEmi, uEmi2, uPrm;
 uniform int uHas;                 // 1 col, 2 col2, 4 emi, 8 emi2, 16 prm
-uniform vec4 uCV0, uCV3, uCV6, uCV8, uCV13, uCV31, uTex0;
+uniform vec4 uCV3, uCV6, uCV8, uCV13, uCV31, uTex0;
+uniform vec3 uAlpha;              // x: the least alpha a texel counts as (CustomVector0.x), y: 1 = alpha test,
+                                  // z: 1 = drawn solid (no blending)
 uniform float uLit;
 uniform vec4 uFlat;               // 2-D: one colour per material (rgb, sRGB), when a is 1
 out vec4 outColor;
@@ -57,7 +59,12 @@ void main() {
     base.rgb = mix(base.rgb, c2.rgb, c2.a);
   }
   if ((uHas & 5) == 0) base = vec4(0.55, 0.55, 0.55, 1.0);
-  if (uCV0.x > 0.0 && base.a < uCV0.x) discard;
+  // alpha as the game's shaders take it: the colour texture's times the emission texture's, raised to at least
+  // CustomVector0.x (so 1 there means the textures' alpha is not used); the alpha test drops texels below a half
+  float alpha = base.a;
+  if ((uHas & 4) != 0) alpha *= texture(uEmi, uv).a;
+  alpha = max(alpha, uAlpha.x);
+  if (uAlpha.y > 0.5 && alpha < 0.5) discard;
   vec3 albedo = base.rgb * uCV13.rgb;
   vec4 prm = (uHas & 16) != 0 ? texture(uPrm, uv) : vec4(0.0, 0.6, 1.0, 0.0);
   vec3 n = normalize(gl_FrontFacing ? vNormal : -vNormal);
@@ -74,13 +81,14 @@ void main() {
   if ((uHas & 4) != 0) color += texture(uEmi, uv).rgb * uCV3.rgb;
   if ((uHas & 8) != 0) color += texture(uEmi2, vUv1).rgb * uCV3.rgb;
   color *= uCV8.rgb;
-  float alpha = clamp(base.a, 0.0, 1.0);
-  outColor = vec4(srgb(color) * alpha, alpha);
+  // what is drawn solid (without blending) is opaque, whatever its alpha: it covers what is behind it
+  float a = uAlpha.z > 0.5 ? 1.0 : clamp(alpha, 0.0, 1.0);
+  outColor = vec4(srgb(color) * a, a);
 }`;
 
 const PASSES = { opaque: 0, far: 1, sort: 2, near: 3 };
 const SLOTS = { Texture0: 'col', Texture1: 'col2', Texture5: 'emi', Texture14: 'emi2', Texture6: 'prm' };
-const ONE = [1, 1, 1, 1], ZERO = [0, 0, 0, 0], IDENTITY_UV = [1, 1, 0, 0];
+const ONE = [1, 1, 1, 1], IDENTITY_UV = [1, 1, 0, 0];
 
 function compile(gl, type, src) {
   const s = gl.createShader(type);
@@ -111,7 +119,7 @@ export class Renderer {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
     this.program = p;
     this.u = {};
-    for (const name of ['uBones', 'uView', 'uProj', 'uCol', 'uCol2', 'uEmi', 'uEmi2', 'uPrm', 'uHas', 'uCV0', 'uCV3',
+    for (const name of ['uBones', 'uView', 'uProj', 'uCol', 'uCol2', 'uEmi', 'uEmi2', 'uPrm', 'uHas', 'uAlpha', 'uCV3',
                         'uCV6', 'uCV8', 'uCV13', 'uCV31', 'uTex0', 'uLit', 'uFlat']) {
       this.u[name] = gl.getUniformLocation(p, name);
     }
@@ -356,7 +364,10 @@ void main() { vec4 t = texture(uTex, vUv); o = vec4(srgb(t.rgb), t.a); }`;
       }
       gl.uniform1i(this.u.uHas, has);
       const vec = name => item.material(m.label, name) || m.params[name];
-      gl.uniform4fv(this.u.uCV0, vec('CustomVector0') || ZERO);
+      // alpha (see the shader). The game alpha-tests per shader program; here solid materials that have
+      // CustomVector0 are tested: for a solid material the textures' alpha matters only through the test
+      const cv0 = vec('CustomVector0');
+      gl.uniform3f(this.u.uAlpha, cv0 ? cv0[0] : 0, cv0 && !m.blend ? 1 : 0, m.blend ? 0 : 1);
       gl.uniform4fv(this.u.uCV3, vec('CustomVector3') || ONE);
       gl.uniform4fv(this.u.uCV6, vec('CustomVector6') || IDENTITY_UV);
       gl.uniform4fv(this.u.uCV8, vec('CustomVector8') || ONE);
