@@ -1,43 +1,53 @@
 # Ultimate Data Viewer
 
-View the fighters of *Super Smash Bros. Ultimate* from **your own copy** of the game's data: every model,
-costume, prop, animation and sound, in your browser, flat (2-D) or lit (3-D), with the flow of each animation and
-sprite export.
+View and export the fighters of *Super Smash Bros. Ultimate* from your own copy of the game: their models,
+costumes, props, animations and sounds, in your browser, lit in 3-D or flat in 2-D.
 
-The game is not included and nothing here contains any of it. You point the tool at your own dump of the game's
-data; it reads it, converts it into files a browser can show, and serves a viewer on your own computer.
+The game is not included. You point the tool at a dump of the game's data from a copy you own; it converts what
+the viewer needs into files a browser can show, and serves the viewer on your own computer.
+
+## Features
+
+- Every fighter and every costume, including costumes that are other characters (the Koopalings, Alph,
+  Bayonetta 2, Cloud's and Sora's other outfits...), with their own animations and voices
+- 3-D, lit and textured, from any angle, or 2-D, flat, the way the game draws Mr. Game & Watch
+- Every animation, grouped and titled, played at the game's speed or a frame at a time
+- Props (weapons, projectiles, Mr. Game & Watch's chair and fish bowl...) animated together with the body
+- The fighters' sound effects and voice clips
+- Sprite export: an animation's distinct pictures as PNGs, with an animated PNG and the game's timing
+- Each animation's sprite flow: its poses, and how many frames each one is held
 
 ## Legal
 
-- This repository contains only its own source code. It contains no game data, nothing converted from game data,
-  no code from the game, and no encryption keys. It does not decrypt anything or get around any protection: it
-  reads data that you have dumped, already decrypted, from a copy of the game you own.
-- What the tool makes from your game data (`output/`: models, textures, animations, sounds, sprites) is Nintendo's
-  and its partners' copyrighted work. Keep it to yourself: do not share or publish it. `output/` and `config.json`
-  are ignored by git, so they are never committed.
+- This repository contains only its own source code: no game data, nothing converted from game data, no code
+  from the game and no encryption keys. It does not decrypt anything or get around any protection; it reads data
+  you have dumped, already decrypted, from a copy of the game you own.
+- What the tool makes from your game data (everything in `output/`) is the copyrighted work of Nintendo and its
+  partners. Keep it to yourself: do not share or publish it.
 - This project is not affiliated with or endorsed by Nintendo. *Super Smash Bros.* and the names of its fighters
-  are trademarks of Nintendo and of their other owners, used here only to say what the tool works with.
+  are trademarks of Nintendo and their other owners, used here only to say what the tool works with.
 
-## What you need
+## Requirements
 
-- Python 3.10 or later (from python.org on Windows and macOS; `python3` on Linux, with `python3-venv` on
-  Debian or Ubuntu). The launchers below make the tool's own Python environment and install what it needs into it
-  on first use; nothing is installed system-wide.
-- The game's `data.arc`, dumped from a copy you own, **with update 13.0.5 applied** (the original release's
-  archive uses an older layout this tool does not read). `data.arc` is the one big file at the top of the game's
-  RomFS; dumping tools for the console, and emulators' "dump RomFS" options, produce it. An install of OpenSmash,
-  which keeps the game's RomFS in its own files, can be read in place instead.
-- A desktop browser with WebGL 2 and compressed-texture support (current Chrome, Edge or Firefox).
+- **Python 3.10 or later.** On Windows and macOS, from [python.org](https://www.python.org/downloads/); on Linux,
+  your distribution's `python3` (on Debian and Ubuntu, with `python3-venv`).
+- **The game's `data.arc`,** dumped from a copy you own and updated to version 13.0.5. The original release's
+  archive is laid out differently, and this tool cannot read it. `data.arc` is the one large file at the top of
+  the game's RomFS; console dumping tools and emulators' "dump RomFS" options both produce it. The tool can also
+  read the game where an [OpenSmash](https://github.com/OpenSmash-Ultimate/OpenSmash-Ultimate) installation
+  keeps it.
+- **A desktop browser with WebGL 2,** such as a current Chrome, Edge or Firefox.
+- **Disk space** for what the tool converts: about 9 GB for every fighter.
 
-## Setting up
+## Setup
+
+Download this repository (or clone it with git). In its folder, copy the example settings to `config.json`:
 
 ```bash
-git clone <this repository> UltimateDataViewer
-cd UltimateDataViewer
 cp config.example.json config.json
 ```
 
-Edit `config.json`:
+(On Windows: `copy config.example.json config.json`.) Then set the path to your `data.arc` in it:
 
 ```json
 {
@@ -47,111 +57,127 @@ Edit `config.json`:
 }
 ```
 
-For an OpenSmash install, use `"opensmash_romfs_cfg": "/path/to/OpenSmash-Ultimate/dump/modules/romfs.cfg"`
-instead of `"data_arc"` (OpenSmash's option to read the game's encrypted files in place is not supported).
+To read an OpenSmash installation instead, replace the `data_arc` entry with
+`"opensmash_romfs_cfg": "/path/to/OpenSmash-Ultimate/dump/modules/romfs.cfg"`. OpenSmash's option to keep the
+game's files encrypted on disk is not supported.
 
-Then run everything through the launcher: `./udv.sh` on Linux and macOS, `udv` (`udv.cmd`) on Windows. The first
-run makes `.venv/` and installs the tool's packages there (that needs the internet once); later runs start at once.
+`output` is where converted fighters are written, relative to `config.json`, and `server` is where the viewer is
+served.
+
+## Usage
+
+Run the tool with its launcher: `./udv.sh` on Linux and macOS, `udv.cmd` on Windows (`.\udv.cmd` in PowerShell).
+The first run creates a Python environment for the tool in `.venv/` and installs its packages there, which needs
+an internet connection. Nothing is installed system-wide, and later runs start straight away.
 
 ```bash
-./udv.sh info                     # checks the settings and the game data
-./udv.sh fighters                 # lists the 91 fighters
-./udv.sh convert mario gamewatch  # or --all: every fighter, about 10 minutes and 9 GB
-./udv.sh check                    # confirms everything converted can be shown
-./udv.sh serve                    # then open http://127.0.0.1:8000/
+./udv.sh info                      # check the settings and the game data
+./udv.sh fighters                  # list the fighters, by the internal names the commands take
+./udv.sh convert mario gamewatch   # convert fighters for the viewer (--all: every fighter)
+./udv.sh serve                     # serve the viewer, then open http://127.0.0.1:8000/
 ```
 
-(If you manage Python environments yourself: `pip install -e .`, then `python -m udv ...` works the same.)
+Converting every fighter takes a few minutes on a fast computer.
 
-## The viewer
+If you prefer to manage Python yourself, run `pip install -e .` in an environment of your choice; `python -m udv`
+then takes the same commands.
 
-- **Fighter, costume, model**: the body, or one of the fighter's props (weapons, projectiles...). Costumes that are
-  other characters (the Koopalings, Alph, the second Wii Fit Trainer, Robin, Corrin, Byleth and Inkling,
-  Bayonetta 2, Cloud's and Sora's other outfits...) play their own animations and voices.
-- **Display: 2-D or 3-D**. 2-D draws the way the game draws Mr. Game & Watch: flat, one colour per material, the
-  outer outline, inner outline and body painted in that order, from the game's side (or front) camera. It is
-  where Mr. Game & Watch starts; other fighters come out as flat silhouettes. 3-D is lit and textured, from any
-  angle. The choice is remembered per fighter.
-- **Animations**, grouped and titled (titles are read from the file names, the same for every fighter, so a
-  special move is "Neutral special" rather than its name for that fighter).
-- **Play, frame, change**: step one frame, or to the next change of picture. Space, the arrow keys and clicking
-  the timeline work too.
-- **View**: drag to orbit (in 3-D) or pan (in 2-D; shift-drag in 3-D), wheel to zoom; *Side* is the game's camera,
-  *Front* faces the fighter. Animations the game shows from the front (the results screen, hitting the screen,
-  riding the Dragoon) start in the front view. *Root motion* lets animations carry the fighter.
-- **Props** shows props that play an animation of the same name alongside the body (Mr. Game & Watch's chair,
-  fish bowl, parachute...).
-- **Sprite flow**: the animation as a list of pictures and for how many frames each is held. Many animations are
+### The viewer
+
+- **Fighter, Costume, Model:** the body, or one of the fighter's props.
+- **Animations:** grouped and titled by what they are, the same way for every fighter (a special move is "Neutral
+  special", not its name for that fighter).
+- **Playback:** play, pause, step a frame, or step to the next change of picture, at several speeds. Space plays
+  and pauses, ← and → step a frame, and ↑ and ↓ step to the previous or next change. Click the timeline to jump.
+- **Display:** *3-D* is lit and textured. *2-D* draws the way the game draws Mr. Game & Watch: one flat colour per
+  material, outlines and body painted in the game's order, from the side or the front. Mr. Game & Watch opens in
+  2-D and everyone else in 3-D; the choice is remembered for each fighter.
+- **View:** drag to rotate in 3-D or to move in 2-D (shift-drag or middle-drag moves in 3-D), and scroll to zoom.
+  *Side* is the game's camera, *Front* faces the fighter and *Fit* frames the animation. Animations the game
+  shows from the front, such as on the results screen, start in the front view. *Root motion* lets an animation
+  move the fighter around, *Props* shows the props that have an animation of the same name, *Lighting* turns the
+  light on and off, *Skeleton* draws the bones, and *Background* sets what is behind the fighter.
+- **Sprite flow:** the animation as a list of poses, and how many frames each one is held. Many animations are
   stepped (a pose is held, then swapped), Mr. Game & Watch's above all; smooth ones change every frame.
-- **Choices**: where an animation shows several interchangeable meshes at once that the game picks one of in code
-  (the nine numbers of Mr. Game & Watch's Judge), a selector shows one at a time, or all of them.
-- **Meshes**: show or hide any mesh by hand.
-- **Sounds**: the fighter's sound effects and voice, played in the browser; first those named like the selected
-  animation. That match is a guess from the names: which sound plays on which frame is decided by the game's
-  scripts, which this tool does not read.
-- **Export sprites (zip)**: the distinct pictures as PNGs on one shared canvas, an animated PNG with the game's
-  timing, `timeline.json` and the flow, as seen in the current view and display mode. **Save this frame** saves
-  the view as a PNG.
+- **Choices:** where an animation shows several interchangeable meshes that the game picks between (the numbers
+  on Mr. Game & Watch's Judge), show one at a time or all of them.
+- **Meshes:** show or hide any part of the model; *auto* follows the animation.
+- **Sounds:** the fighter's sound effects and voice clips, with the ones named like the current animation listed
+  first. The names are only a hint: when a sound plays is decided by the game's scripts, which this tool does not
+  read.
+- **Export:** *Export sprites (zip)* saves the animation's distinct pictures as PNGs, an animated PNG with the
+  game's timing, `timeline.json` and the sprite flow, as seen in the current view and display. *Pixels per unit*
+  sets their size, and *Save this frame (PNG)* saves the current picture.
 
-## Other commands
+### All commands
 
 | Command | What it does |
 | :--- | :--- |
-| `check [fighter...]` | Reads back everything converted (default: all) and reports what could not be shown: missing or unreadable files. Notes list animations in the game data that move none of a costume's bones (they show nothing on that costume) |
-| `flow <fighter> [--costume c03]` | `output/<fighter>/FLOW.md`: every animation as pseudocode, with the sounds named like it |
-| `flat <fighter> [--costume c03]` | Flat sprites drawn in Python, without a browser: each mesh alone, every animation's pictures with an animated PNG, a GIF and a timeline, and the props' own animations. Same rules as the viewer's 2-D mode; for the Judge numbers `NN.png` shows the first and `NN_<mesh>.png` each; canvases stay under 4096 pixels |
-| `extract <fighter> [--costume c00]` | A costume's files out of `data.arc` as they are, named where the name can be recovered |
-| `convert ... --no-sounds` / `--no-props` | Leave out the sounds, or the props |
+| `info` | Check the settings and the game data |
+| `fighters` | List the fighters in the game data |
+| `convert <fighter>...` | Convert fighters for the viewer, or all of them with `--all`. `--costume c00` (repeatable) converts only those costumes; `--no-props` and `--no-sounds` leave out the props or the sounds |
+| `serve [--port 8000]` | Serve the viewer and the converted fighters on this computer |
+| `check [<fighter>...]` | Read back everything converted and report anything the viewer could not show. Its notes list animations that move none of a costume's bones, so show nothing on that costume |
+| `flow <fighter> [--model <prop>] [--costume c00]` | Write `output/<fighter>/FLOW.md`: every animation as pseudocode, with the sounds named like it |
+| `flat <fighter> [--costume c00] [--scale 24] [--only <animation>...]` | Draw flat sprites without a browser, the same way as the viewer's 2-D display (made for Mr. Game & Watch): PNGs, animated PNGs, GIFs and timelines |
+| `extract <fighter> [--costume c00]` | Copy a costume's files out of `data.arc` unchanged, named where the names can be recovered |
 
-## What the game stores, and what is shown
+`./udv.sh <command> --help` lists each command's options.
 
-The archive keeps only hashes of names. Files are found by trying the names they can have: fixed ones
-(`model.numshb`...), the name each animation records inside itself, the textures its materials ask for. Prop
-folders are named by trying likely names; the rest are called `prop1`, `prop2`..., paired with their animations
-by the bones they share and with their other costumes by the data they share. Each costume's own animation and
-sound banks are read; whatever is the same as the first costume's is not written twice. Interchangeable meshes
-are found as numbered families bound to one bone and drawn in the same place, three or more of which an animation
-shows at once. Which animations are seen from the front is a reading of their names, like the titles.
+## How it works
 
-Sounds: each fighter's sound effects (`sound/bank/fighter/se_<fighter>.nus3audio`) and voice
-(`sound/bank/fighter_voice/vc_<fighter>.nus3audio`), every sound decoded from its DSP ADPCM to a 16-bit WAV file.
+`data.arc` stores files under hashes of their names, so the tool finds each fighter's files by trying the names
+they can have: the fixed names of model files, the name each animation records inside itself, and the textures
+its materials ask for. Props whose folder names cannot be recovered are called `prop1`, `prop2`..., and are
+paired with their animations by the bones they share, and across costumes by the data they share.
 
-Shown in 3-D: skinned meshes with their colour, emission and PRM textures, the materials' colour values, blend,
-cull and depth settings, mesh visibility (starting from each fighter's own default, the `a00defaulteyelid`
-animation), and the material animations of UV transforms and colour values.
+`convert` reads the game's formats (skeletons, models, materials, meshes, textures, animations, motion lists and
+sound banks) and writes files the viewer loads directly: `output/<fighter>/fighter.json` and, under it,
+`models/*.udvm`, `textures/*.udvt` and `anims/<model>/*.udva` (each a 4-byte magic, a JSON header and the data it
+describes), with the sounds as WAV files in `sounds/`. Each costume's own animations and sound banks are read,
+and whatever a costume shares with the first one is written once. Sounds come from each fighter's sound effect
+and voice banks, decoded from DSP ADPCM to 16-bit WAV.
 
-Not shown: normal maps, reflections and the game's lighting (a simple light stands in), hair and cloth physics,
-helper bones (some joints bend less smoothly than in the game), effects (sparks, smoke, trails), when sounds play,
-and what the game's code decides while playing (which animation follows which, where a prop is attached when that
-is done in code: props here sit where their own animation puts them).
+Titles, groups and which animations face the front are worked out from the animations' names. Interchangeable
+meshes are recognised as numbered meshes on one bone, in the same place, of which an animation shows three or
+more at once.
 
-## Layout
+In 3-D, the viewer draws the skinned meshes with their colour, emission and PRM textures, the materials' colour
+values, blending, alpha testing, culling and depth settings, mesh visibility (starting from each fighter's
+default, its `a00defaulteyelid` animation), and animated UV transforms and material colours.
+
+## Limitations
+
+- The lighting is a simple stand-in: no normal maps, reflections or the game's own lights.
+- No hair or cloth physics, and no helper bones, so some joints bend less smoothly than in the game.
+- No effects, such as sparks, smoke and trails.
+- The game decides per shader which materials cut out transparent pixels; the viewer approximates that from the
+  materials' settings.
+- Nothing the game decides in code while playing: when sounds play, which animation follows which, or where a
+  prop is attached when code attaches it (props here sit where their own animation puts them).
+
+## Project layout
 
 | Path | What |
 | :--- | :--- |
-| `udv.sh`, `udv.cmd` | The launchers: make `.venv/` on first use, then run the tool in it |
-| `udv/` | The Python side: `arc.py` (data.arc), `sources.py` (where its bytes come from), `ssbh.py`, `anim.py`, `texture.py`, `motionlist.py`, `audio.py` (the game's formats), `convert.py` (to the viewer's files), `check.py`, `flow.py`, `flat.py`, `serve.py` |
-| `viewer/` | The browser side: WebGL 2 rendering in 2-D and 3-D, posing, sounds, export; no dependencies |
-| `tools/publish_check.py` | Run before publishing a copy of this repository (below) |
-| `output/` | Made from your game data; never shared (ignored by git) |
+| `udv.sh`, `udv.cmd` | Launchers: create `.venv/` on first use, then run the tool in it |
+| `udv/` | The tool. `arc.py` reads `data.arc` and `sources.py` finds its bytes; `ssbh.py`, `anim.py`, `texture.py`, `motionlist.py` and `audio.py` read the game's formats; `convert.py` writes the viewer's files; `check.py`, `flow.py`, `flat.py` and `serve.py` are the other commands |
+| `viewer/` | The viewer: WebGL 2 drawing in 2-D and 3-D, posing, sounds and export, with no dependencies |
+| `config.example.json` | Example settings, to copy to `config.json` |
+| `tools/publish_check.py` | Checks a repository's files and history before it is published (see Contributing) |
+| `output/` | What the tool makes from your game data; ignored by git |
 
-The viewer reads `output/<fighter>/fighter.json` and, under it, `models/*.udvm`, `textures/*.udvt`,
-`anims/<model>/*.udva` (each a 4-byte magic, a JSON header and the data it describes) and `sounds/*/*.wav`.
+## Contributing
 
-## Publishing a copy of this repository
-
-```bash
-python3 tools/publish_check.py
-```
-
-checks every file git tracks and every commit in the history: no game data or files made from it, no settings
-file, no long hex strings (the form keys take), no files over 1 MB, no home folder, user or host name, your git
-email only as the commits' author, and every commit time in UTC (a commit records its time zone; commit with
-`TZ=UTC git commit` to keep yours out). It prints what it finds and exits with an error if anything is wrong.
+Never commit anything made from the game: `output/` and `config.json` are ignored by git for that reason. Before
+publishing a fork, run `python3 tools/publish_check.py`. It checks every file and commit for game data and files
+made from it, settings files, long hex strings (the form keys take), files over 1 MB, and personal details: home
+folder, user and host names, your git email anywhere but the commits' authors, and commit times outside UTC (a
+commit records the time zone it was made in).
 
 ## License
 
-Ultimate Data Viewer is free software, under the GNU General Public License, version 3 or (at your option) any
+Ultimate Data Viewer is free software under the GNU General Public License, version 3 or (at your option) any
 later version: see [LICENSE](LICENSE). You may use, change and share it; what you share that is built on it must
 be shared under the same license, with its source.
 
