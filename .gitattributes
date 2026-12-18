@@ -1,0 +1,5 @@
+# line endings the launchers need on every system
+*.sh text eol=lf
+*.cmd text eol=crlf
+*.py text eol=lf
+*.js text eol=lf

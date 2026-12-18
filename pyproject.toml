@@ -5,13 +5,11 @@ description = "View and export the fighters, models and animations in your own c
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
+    # flat sprites (udv flat): drawing, PNG/APNG/GIF
+    "pillow>=10.4,<14",
     # Python 3.14 reads zstd itself; older versions need this package
-    'zstandard>=0.22; python_version < "3.14"',
+    'zstandard>=0.22,<1; python_version < "3.14"',
 ]
-
-[project.optional-dependencies]
-# Drawing flat sprites (udv flat) needs Pillow; everything else uses the standard library only
-flat = ["pillow>=10"]
 
 [project.scripts]
 udv = "udv.__main__:main"
