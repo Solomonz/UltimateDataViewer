@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The game's textures (.nutexb): image data in the console GPU's block-linear layout, then a 0xB0-byte footer
 (16 mip sizes, " XNT", a 64-byte name, width, height, depth, format (u16), mip count, alignment, array count, data
 size, " XET" and a version).

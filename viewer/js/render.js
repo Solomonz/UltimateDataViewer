@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // WebGL2 drawing of converted models: GPU skinning from a bone texture, the materials' textures and colour values,
 // draw order and depth/blend/cull state as the files give them, and offscreen rendering for exports.
 import { typed } from './data.js';

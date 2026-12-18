@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Where data.arc's bytes come from. Each source gives read(offset, size) over data.arc itself:
 
   data_arc             the file data.arc, as dumped from the game's RomFS

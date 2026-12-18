@@ -1,4 +1,5 @@
 @echo off
+rem SPDX-License-Identifier: GPL-3.0-or-later
 rem Runs Ultimate Data Viewer in a Python environment of its own (.venv, beside this file), so nothing depends on
 rem the packages installed on this computer. The first run makes the environment and installs what pyproject.toml
 rem lists (that needs the internet once); later runs reuse it, and reinstall only when pyproject.toml changes.

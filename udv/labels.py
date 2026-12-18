@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Readable titles and groups for animation file names ("c03attacks4s" -> "Forward smash", group "Smash attacks").
 
 The names are the game's own file names; the titles here are a reading of them, the same for every fighter, so a

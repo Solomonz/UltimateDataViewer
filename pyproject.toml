@@ -3,6 +3,8 @@ name = "ultimate-data-viewer"
 version = "0.1.0"
 description = "View and export the fighters, models and animations in your own copy of Super Smash Bros. Ultimate's data"
 readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = [
     # flat sprites (udv flat): drawing, PNG/APNG/GIF
@@ -15,7 +17,7 @@ dependencies = [
 udv = "udv.__main__:main"
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]

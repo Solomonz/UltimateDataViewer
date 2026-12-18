@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """A fighter's motion list (motion_list.bin): which animation files each motion kind plays, and how.
 
 Layout: u64 file kind hash, u64 id hash, u64 row count; per row: u64 motion kind hash, u64 game script hash, u16

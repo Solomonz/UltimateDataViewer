@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """zstd decompression: Python 3.14's own module, or the zstandard package on older versions."""
 try:
     from compression.zstd import ZstdError as _Error

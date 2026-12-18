@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Reader for Super Smash Bros. Ultimate's data.arc: find files by path or hash, list a load group's files, read them.
 
 data.arc keeps no names, only hash40s of them. Its header points to a zstd-compressed file table; in that table a

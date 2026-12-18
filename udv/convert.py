@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Turn a fighter's files into what the viewer reads, under <output>/<fighter>/:
 
   fighter.json             costumes, models, animations (with titles, groups and the motion list's loop/cancel data)

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The fighters' internal names (the game's folder names under fighter/) and the names people know them by.
 
 The archive stores hashes, not names, so the folders it holds are found by trying these names.

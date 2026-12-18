@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Posing a skeleton: bone transforms of an animation frame -> world matrices -> skinning matrices.
 import { compose, identity, multiply } from './math.js';
 

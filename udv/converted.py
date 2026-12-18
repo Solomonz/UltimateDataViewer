@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Reading back what `udv convert` wrote (for the commands that work from it: flow, flat) and posing it in Python:
 the same skinning the viewer does on the GPU."""
 import json

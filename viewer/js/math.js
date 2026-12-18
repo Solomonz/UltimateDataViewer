@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // 4x4 matrices, column-major (as WebGL takes them), for column vectors.
 
 export function identity(out = new Float32Array(16)) {

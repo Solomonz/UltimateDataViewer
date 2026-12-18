@@ -151,4 +151,9 @@ email only as the commits' author, and every commit time in UTC (a commit record
 
 ## License
 
-Not chosen yet.
+Ultimate Data Viewer is free software, under the GNU General Public License, version 3 or (at your option) any
+later version: see [LICENSE](LICENSE). You may use, change and share it; what you share that is built on it must
+be shared under the same license, with its source.
+
+The license covers this repository's own code. It gives no rights to the game, or to anything the tool makes from
+the game's data.

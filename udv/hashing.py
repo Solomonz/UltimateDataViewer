@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The game names files and folders by hash40: the CRC-32 of the lower-case path, with its length in the 8 bits above."""
 import zlib
 

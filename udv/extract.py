@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Copy a fighter's files out of data.arc as they are, grouped by folder, with the names that can be recovered."""
 import os
 from collections import defaultdict

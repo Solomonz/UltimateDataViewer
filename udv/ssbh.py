@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Readers for the game's native model and animation files (the "SSBH" family): skeleton (.nusktb), model
 (.numdlb), materials (.numatb), mesh (.numshb) and animation (.nuanmb).
 

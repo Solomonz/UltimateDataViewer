@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Runs Ultimate Data Viewer in a Python environment of its own (.venv, beside this script), so nothing depends on
 # the packages installed on this system. The first run makes the environment and installs what pyproject.toml
 # lists (that needs the internet once); later runs reuse it, and reinstall only when pyproject.toml changes.

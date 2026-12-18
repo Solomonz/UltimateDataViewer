@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """udv check: read back everything `udv convert` wrote for some fighters and report what the viewer could not show.
 
 For every costume and model: the model file and the textures it names. For every animation the costume plays: its

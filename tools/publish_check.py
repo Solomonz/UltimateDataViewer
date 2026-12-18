@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Run before pushing this repository anywhere public: every file git tracks and every object in its history is
 checked, and nothing is published if anything is found.
 

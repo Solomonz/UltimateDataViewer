@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """A small web server for this computer: the viewer at /, the converted fighters (the output folder) at /data/."""
 import http.server
 import os

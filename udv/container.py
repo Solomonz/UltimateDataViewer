@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The files the converter writes for the viewer: a 4-byte magic ("UDVM" model, "UDVA" animation, "UDVT" texture),
 a u32 header length, a JSON header (padded with spaces so the data starts on a 16-byte boundary), then the data.
 Header entries [offset, length] point into the data."""

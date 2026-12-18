@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Decoding of animation tracks (the data inside a .nuanmb, read by ssbh.read_animation).
 
 A track's flags: low byte the value type (1 transform, 2 UV transform, 3 float, 5 pattern index, 8 boolean,

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Names for the files of a load group. data.arc stores only hashes; a file's name is found by trying the names it
 could have: the fixed names of model and motion files, the name an animation file carries inside itself, and the
 texture names its folder's materials ask for (added by the caller)."""

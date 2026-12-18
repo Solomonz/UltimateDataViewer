@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Exporting an animation as sprites: the distinct frames as PNGs on one shared canvas, an animated PNG with the
 // exact timing, a timeline (JSON) and the sprite flow (text), in one zip.
 import { crc32, makeZip } from './zip.js';

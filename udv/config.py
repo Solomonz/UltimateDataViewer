@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Settings: config.json at the top of this repository, or the file named by the UDV_CONFIG environment variable.
 
     {

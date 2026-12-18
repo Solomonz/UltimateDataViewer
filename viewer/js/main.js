@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // The viewer: pick a converted fighter, costume, model and animation; play, step and inspect it; export sprites.
 import { Animation, fetchJSON, loadContainer } from './data.js';
 import { exportSprites } from './export.js';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Loading what `udv convert` wrote: JSON files, and containers (4-byte magic, u32 header length, JSON header, data).
 
 const cache = new Map();

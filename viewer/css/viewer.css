@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 :root {
   --lcd: #d6ddc9; --ink: #14160f; --ink-soft: #4a5040; --line: #a9b297; --panel: #eef1e6; --accent: #b3402e;
   --mono: ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", Menlo, monospace;

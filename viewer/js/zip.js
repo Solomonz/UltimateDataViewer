@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 // A zip file (stored, not compressed: PNGs are compressed already) and the CRC-32 it and PNG chunks need.
 
 const TABLE = (() => {

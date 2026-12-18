@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Fighters' sounds. The game keeps each fighter's sound effects in sound/bank/fighter/se_<fighter>.nus3audio and its
 voice in sound/bank/fighter_voice/vc_<fighter>.nus3audio (a costume can have its own: vc_<fighter>_c01...).
 

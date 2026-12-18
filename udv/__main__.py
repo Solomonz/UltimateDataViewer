@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Command line: python -m udv <command> (or `udv <command>` once installed). Run it with --help for the commands."""
 import argparse
 import os

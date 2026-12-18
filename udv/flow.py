@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """FLOW.md: every animation of a converted fighter as pseudocode: which picture (pose and meshes) is shown, for how
 many frames, in order. Stepped animations (one pose held for several frames, then swapped) read as a short list
 of held pictures; smooth ones as runs of frames with the same meshes shown."""

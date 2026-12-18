@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Flat sprites drawn in Python: every mesh in one colour per material, seen from the side, with no lighting. This
 is how the game draws Mr. Game & Watch (flat shapes with outlines, one layer per subindex: outer outline, inner
 outline, body), so his sprites come out as the game shows them; other fighters come out as flat silhouettes.
